@@ -83,8 +83,6 @@ export function computeDesign(P) {
   const t = P.plateThickness;
   const tw = P.chainWallThickness;
   const c = P.jointGap;
-  const lip = P.lipWidth > 0.05 ? P.lipWidth : 0;
-  const lipT = lip > 0 ? Math.max(0.9, 2 * P.nozzle) : 0;
 
   // Pin circles. A straight link between two pins on the hub circle cuts the chord, so
   // the inner pin circle is pushed out until the middle of each link clears the hub.
@@ -146,16 +144,31 @@ export function computeDesign(P) {
     );
   }
 
-  const holeD = P.pinDiameter + P.pinClearance;
-  const tongueR = Math.max(holeD / 2 + 0.4, Math.min(W / 2 - tw - 0.6, (p - 1) / 2));
-  if (tongueR - holeD / 2 < 0.9) {
-    issue('warn', 'tongue', 'Sobra pouco plástico em volta do pino. Escolha outro tamanho de corrente.');
+  // Joint. The back of each link (male end) sits between the plates of the link
+  // before it and carries a printed pin on the top and bottom plates; the front
+  // (female end) has a round end of radius Rf with a keyhole that the pin clicks into.
+  const hw = W / 2;
+  const Rf = hw;
+  // where the walls go from the inner levels (male end) to full height (female end):
+  // far enough that the round end of the link before never touches them
+  const xJoggle = Math.sqrt((Rf + 0.3) ** 2 - (hw - tw) ** 2) + 0.2;
+  // the tongue stays inside the walls and clear of the joggle of the next link
+  const tongueR = Math.min(hw - tw - 0.6, 0.42 * p, p - xJoggle - 1.4);
+  const pinR = Math.min(2.2, Math.max(1.3, 0.42 * tongueR));
+  const holeR = pinR + P.pinClearance;
+  const throat = 2 * pinR - P.pinInterference;
+  const xMale = Math.min(xJoggle + 1, p - tongueR - 0.4);
+  // The ring around the hole is cut free by an arc slot so its two arms flex open
+  // when the pin passes the narrow throat (the click) and close behind it.
+  const armW = Math.min(1.8, Math.max(1.1, 0.33 * (Rf - holeR)));
+  const reliefW = 0.8;
+  const reliefR = holeR + armW;
+  if (xMale < xJoggle + 0.3 || tongueR - pinR < 1 || reliefR + reliefW > Rf - 1) {
+    issue('error', 'joint', 'Os elos ficariam curtos demais para o encaixe. Escolha outro tamanho de corrente.');
   }
-  const csinkDepth = Math.min(0.6, t / 2.5);
-  const csinkD = holeD + 2 * csinkDepth;
 
   const cavityW = W - 2 * tw;
-  const cavityH = H - (2 * t + c) - lipT;
+  const cavityH = H - 2 * (2 * t + c);
   const active = P.cables.filter((cb) => cb.qty > 0);
   const cableArea = active.reduce((s, cb) => s + (cb.qty * Math.PI * cb.d * cb.d) / 4, 0);
   const maxCable = active.reduce((m, cb) => Math.max(m, cb.d), 0);
@@ -167,16 +180,15 @@ export function computeDesign(P) {
   } else if (fill > 0.6) {
     issue('warn', 'fill', `Os cabos ocupam ${fmt(fill * 100, 0)}% do vão (o recomendado é até 60%). Aumente a altura da corrente.`);
   }
-  if (lip > 0 && cavityW - 2 * lip < maxCable) {
-    issue('info', 'lip', 'A abertura entre as abas é menor que o cabo mais grosso: os cabos entram por cima, com um pouco de pressão.');
-  }
   const minWall = 2 * P.nozzle - 1e-6;
   if (tw < minWall || P.outerWallThickness < minWall || P.hubWallThickness < minWall) {
     issue('warn', 'thin', `Alguma parede tem menos que 2× o bico (${fmt(2 * P.nozzle, 2)} mm) e pode sair fraca.`);
   }
 
-  const windowWidth = Math.min(Math.max(cavityW + 4, 6), Math.max(6, 2.2 * p));
-  const anchorLen = Math.max(1.4 * p, windowWidth + 2 * tw + 4);
+  // Terminals (the fixed ends of the chain): round end, cable window, screw block.
+  const windowWidth = Math.min(Math.max(cavityW, 6), 14);
+  const screwBlock = 14;
+  const anchorLen = Rf + 1.5 + windowWidth + screwBlock;
 
   const wallTop = H + P.topClearance;
   const lidZ = wallTop;
@@ -208,12 +220,12 @@ export function computeDesign(P) {
 
   const d = {
     params: P,
-    rHub, RWall, W, H, p, t, tw, c, lip, lipT,
+    rHub, RWall, W, H, hw, p, t, tw, c,
     Ri, Ro, RU, Rm,
     alphaU, alphaHub, alphaWall, alphaL, alphaR,
     wallLenL, wallLenR, sideGapL, sideGapR, coverageL, coverageR,
-    tongueR, holeD, csinkD, csinkDepth,
-    anchorLen, windowWidth,
+    Rf, tongueR, pinR, holeR, throat, xJoggle, xMale, armW, reliefW, reliefR,
+    anchorLen, windowWidth, screwBlock,
     cavityW, cavityH, cableArea, fill, maxCable,
     wallTop, lidZ, hubTop,
     baseBoltR, baseLugR, hubBoltR, hubBossR, hubFreeD,
@@ -232,9 +244,7 @@ export function computeDesign(P) {
     rotationMaxDeg = ((LpMax - aMin - bMin) * invSum) / DEG;
     const LpNeeded = Math.min(desired / invSum + aMin + bMin, LpMax);
     const mkGeom = (n) => ({ Ri, Ro, RU, Rm, pitch: p, N: n, phiF });
-    let n = Math.ceil((LpNeeded + Math.PI * RU) / p);
-    if (n % 2 === 0) n += 1;
-    n = Math.max(3, n);
+    let n = Math.max(3, Math.ceil((LpNeeded + Math.PI * RU) / p));
     let best = null;
     for (let tries = 0; tries < 8; tries++) {
       const r = findRange(d, mkGeom(n));
@@ -245,7 +255,7 @@ export function computeDesign(P) {
       }
       if (best && rot < best.rot - 1e-9) break; // more links stopped helping
       if (!best || rot > best.rot + 1e-9) best = { n, r, rot };
-      n += 2;
+      n += 1;
     }
     if (best) {
       N = best.n;
@@ -283,14 +293,14 @@ export function computeDesign(P) {
       );
     }
     if (maxJointL > alphaL + 0.5 * DEG || maxJointR > alphaR + 0.5 * DEG) {
-      issue('warn', 'joint', 'Em algum ponto do giro uma junta passa do batente. Escolha outro tamanho de corrente.');
+      issue('warn', 'joint-limit', 'Em algum ponto do giro uma junta passa do batente. Escolha outro tamanho de corrente.');
     }
   } else if (geomOk) {
     issue('error', 'solver', 'Não consegui encaixar a corrente no canal com essas medidas.');
   }
 
   if (P.baseHoles > 0) {
-    const notchAng = phiF - anchorLen / 2 / Ro;
+    const notchAng = phiF - (Rf + 1.5 + windowWidth / 2) / Ro;
     const halfSpan = (windowWidth / 2 + baseLugR + 1) / RWall;
     for (let k = 0; k < P.baseHoles; k++) {
       const a = (P.baseHoleAngle + (360 * k) / P.baseHoles) * DEG;
@@ -306,8 +316,6 @@ export function computeDesign(P) {
     ok: !issues.some((i) => i.level === 'error'),
     issues,
     N,
-    nA: (N + 1) / 2,
-    nB: (N - 1) / 2,
     geom,
     phiH0,
     thetaMin,
@@ -316,10 +324,5 @@ export function computeDesign(P) {
     rotationMaxDeg,
     maxJointL,
     maxJointR,
-    pins: {
-      count: N + 1,
-      linkLength: 2 * t + c,
-      fixedLength: P.floorThickness + 2 * t + c,
-    },
   };
 }

@@ -6,19 +6,24 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 const COLORS = {
   base: 0x2f3237,
   hub: 0x4a505b,
-  linkA: 0xf0a63a,
-  linkB: 0xd5dae0,
+  link: 0xf0a63a,
+  terminal: 0x3fb6bf,
   lid: 0x9fb4c8,
   edges: 0x0b0c0e,
 };
 
 const Z_UP = new THREE.Vector3(0, 0, 1);
 
+/** Mesh and B-rep edge lines from the worker (exact solids, triangulated). */
 function geometryFrom(part) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(part.positions, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(part.normals, 3));
   g.setIndex(new THREE.BufferAttribute(part.indices, 1));
   g.computeBoundingSphere();
+  const e = new THREE.BufferGeometry();
+  e.setAttribute('position', new THREE.BufferAttribute(part.edges, 3));
+  g.userData.edges = e;
   return g;
 }
 
@@ -54,8 +59,10 @@ export class Viewer {
     this.base = new THREE.Group();
     this.hub = new THREE.Group();
     this.chain = new THREE.Group();
+    // the hub terminal turns with the hub but shows and hides with the chain
+    this.hubEnd = new THREE.Group();
     this.lid = new THREE.Group();
-    this.scene.add(this.base, this.hub, this.chain, this.lid);
+    this.scene.add(this.base, this.hub, this.chain, this.hubEnd, this.lid);
     this.shared = [];
     this.links = [];
     this.gridSize = 0;
@@ -90,7 +97,7 @@ export class Viewer {
   }
 
   clearAll() {
-    for (const group of [this.base, this.hub, this.chain, this.lid]) group.clear();
+    for (const group of [this.base, this.hub, this.chain, this.hubEnd, this.lid]) group.clear();
     for (const r of this.shared) r.dispose();
     this.shared = [];
     this.links = [];
@@ -104,11 +111,14 @@ export class Viewer {
   solid(geometry, material, withEdges = true) {
     const group = new THREE.Group();
     group.add(new THREE.Mesh(geometry, material));
-    if (withEdges) {
-      if (!geometry.userData.edges) geometry.userData.edges = this.keep(new THREE.EdgesGeometry(geometry, 12));
-      group.add(new THREE.LineSegments(geometry.userData.edges, this.edgeMaterial));
-    }
+    if (withEdges) group.add(new THREE.LineSegments(geometry.userData.edges, this.edgeMaterial));
     return group;
+  }
+
+  geometry(part) {
+    const g = this.keep(geometryFrom(part));
+    this.keep(g.userData.edges);
+    return g;
   }
 
   setGrid(size, z) {
@@ -132,21 +142,22 @@ export class Viewer {
   setScene(parts, design, { refit = false } = {}) {
     this.clearAll();
     const mat = (color, extra = {}) =>
-      this.keep(new THREE.MeshStandardMaterial({ color, roughness: 0.78, metalness: 0.04, flatShading: true, ...extra }));
-    this.edgeMaterial = this.keep(new THREE.LineBasicMaterial({ color: COLORS.edges, transparent: true, opacity: 0.55 }));
+      this.keep(new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0.04, ...extra }));
+    this.edgeMaterial = this.keep(new THREE.LineBasicMaterial({ color: COLORS.edges, transparent: true, opacity: 0.5 }));
 
-    const baseGeo = this.keep(geometryFrom(parts.base));
+    const baseGeo = this.geometry(parts.base);
     this.base.add(this.solid(baseGeo, mat(COLORS.base)));
-    this.hub.add(this.solid(this.keep(geometryFrom(parts.hub)), mat(COLORS.hub)));
+    this.hub.add(this.solid(this.geometry(parts.hub), mat(COLORS.hub)));
     const lidMat = mat(COLORS.lid, { transparent: true, opacity: 0.22, depthWrite: false, roughness: 0.2 });
-    this.lid.add(new THREE.Mesh(this.keep(geometryFrom(parts.lid)), lidMat));
+    this.lid.add(new THREE.Mesh(this.geometry(parts.lid), lidMat));
 
-    const geoA = this.keep(geometryFrom(parts.linkA));
-    const geoB = this.keep(geometryFrom(parts.linkB));
-    const matA = mat(COLORS.linkA);
-    const matB = mat(COLORS.linkB);
+    const endMat = mat(COLORS.terminal);
+    this.chain.add(this.solid(this.geometry(parts.fixedTerminal), endMat));
+    this.hubEnd.add(this.solid(this.geometry(parts.hubTerminal), endMat));
+    const linkGeo = this.geometry(parts.link);
+    const linkMat = mat(COLORS.link);
     for (let i = 0; i < design.N; i++) {
-      const link = i % 2 === 0 ? this.solid(geoA, matA) : this.solid(geoB, matB);
+      const link = this.solid(linkGeo, linkMat);
       this.chain.add(link);
       this.links.push(link);
     }
@@ -162,7 +173,9 @@ export class Viewer {
   /** Places the links of a solved pose and turns the hub to theta (rad). */
   setPose(pose, theta) {
     this.hub.rotation.z = theta;
+    this.hubEnd.rotation.z = theta;
     this.chain.visible = pose.ok && this.chainWanted !== false;
+    this.hubEnd.visible = this.chain.visible;
     if (!pose.ok) return;
     const P = pose.pivots;
     this.links.forEach((link, i) => {
@@ -176,6 +189,7 @@ export class Viewer {
     this.hub.visible = hub;
     this.chainWanted = chain;
     this.chain.visible = chain && this.links.length > 0;
+    this.hubEnd.visible = this.chain.visible;
     this.lid.visible = lid;
     if (this.grid) this.grid.visible = base;
   }

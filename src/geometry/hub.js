@@ -1,12 +1,8 @@
-// Hub: the ring that turns with the turret, with screw bosses inside and the hub
-// anchor outside. Shown at turret angle 0; the viewer rotates it about Z.
+// Hub: the ring that turns with the turret, with screw bosses inside, the cable
+// window and the two screw holes for the hub terminal. Shown at turret angle 0; the
+// viewer turns it about Z.
 
-import { buildAnchor, anchorWindow } from './anchor.js';
-
-/** Hub anchor frame at turret angle 0: pin PN on radius Ri, local x along the clockwise tangent. */
-export function hubAnchorFrame(d) {
-  return { x: d.Ri * Math.cos(d.phiH0), y: d.Ri * Math.sin(d.phiH0), ang: d.phiH0 - Math.PI / 2 };
-}
+import { terminalLayout, radialHole } from './terminals.js';
 
 export function hubHoleCenters(d) {
   const P = d.params;
@@ -18,37 +14,37 @@ export function hubHoleCenters(d) {
   return out;
 }
 
-export function buildHub(k, d) {
+/** Angle about the turret axis (turret at 0) of a point on the inner run, s past the hub pin. */
+export function hubAngle(d, s) {
+  return d.phiH0 - s / d.Ri;
+}
+
+export function buildHub(cad, d) {
   const P = d.params;
-  const tHub = P.hubWallThickness;
-  const rIn = d.rHub - tHub;
-  const parts = [k.prism(k.annulus(rIn, d.rHub), 0, d.hubTop)];
+  const rIn = d.rHub - P.hubWallThickness;
+  const regions = [cad.annulus(rIn, d.rHub)];
   const holes = [];
   for (const { x, y, a } of hubHoleCenters(d)) {
     // boss joined to the hub wall by a rib
     const tx = -Math.sin(a);
     const ty = Math.cos(a);
-    const rw = rIn + 0.6;
-    const wx = rw * Math.cos(a);
-    const wy = rw * Math.sin(a);
     const b = d.hubBossR;
-    const n = 0.3;
-    const pad = k.polygon([
-      [wx + tx * b, wy + ty * b],
-      [wx - tx * b, wy - ty * b],
-      [wx - tx * b + n * Math.cos(a), wy - ty * b + n * Math.sin(a)],
-      [wx + tx * b + n * Math.cos(a), wy + ty * b + n * Math.sin(a)],
+    const rw = rIn + 0.6;
+    const rib = cad.poly([
+      [x + tx * b, y + ty * b],
+      [x - tx * b, y - ty * b],
+      [rw * Math.cos(a) - tx * b, rw * Math.sin(a) - ty * b],
+      [rw * Math.cos(a) + tx * b, rw * Math.sin(a) + ty * b],
     ]);
-    parts.push(k.prism(k.hull2([k.circle(b, x, y, 32), pad]), 0, d.hubTop));
-    holes.push(k.cylinder(x, y, -1, d.hubTop + 2, P.hubHoleDiameter / 2, P.hubHoleDiameter / 2, 32));
+    regions.push(cad.circle(b, x, y), rib.intersect(cad.circle(d.rHub - 0.5)));
+    holes.push(cad.cylinder(P.hubHoleDiameter / 2, d.hubTop + 2, [x, y, -1]));
   }
-  let body = k.union(parts);
+  const body = cad.join(regions).prism(0, d.hubTop);
 
-  const f = hubAnchorFrame(d);
-  const win = anchorWindow(d, 'hub');
-  const window = k.prism(k.rect(win.center - win.width / 2, -d.W / 2 - tHub - 3, win.center + win.width / 2, -d.W / 2 + d.tw), d.t, d.H);
-  body = k.subtract(body, [k.place(window, f.x, f.y, f.ang)]);
-  const anchorLocal = buildAnchor(k, d, { type: 'hub', ext: tHub, floorBelow: 0, windowDepth: tHub + 3 });
-  body = k.union([body, k.place(anchorLocal, f.x, f.y, f.ang)]);
-  return k.subtract(body, holes);
+  const lay = terminalLayout(d);
+  const window = cad.sector(0, 0, rIn - 1, d.rHub + 1, hubAngle(d, lay.window[1]), hubAngle(d, lay.window[0])).prism(d.t, d.H - d.t);
+  const screwR = P.terminalScrewHole / 2;
+  const screws = lay.screws.map((s) => radialHole(cad, [0, 0], hubAngle(d, s), rIn - 1, P.hubWallThickness + 2, screwR, d.H / 2));
+  return cad.subtract(body, [window, ...screws, ...holes]);
 }
+

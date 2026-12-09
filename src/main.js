@@ -3,21 +3,19 @@
 import { resolveParams } from './core/params.js';
 import { solvePose } from './core/path.js';
 import { DEG, fmt } from './core/design.js';
-import { printOffsetZ, solidMass } from './geometry/build.js';
 import { Viewer } from './viewer.js';
-import { meshesToBinarySTL } from './stl.js';
 import { zipStore } from './zip.js';
 import { h, ICONS, renderGroups } from './ui.js';
 
-const STORAGE_KEY = 'turret-chain-kit:v2';
+const STORAGE_KEY = 'turret-chain-kit:v3';
 const $ = (id) => document.getElementById(id);
 
 function defaultState() {
   return {
-    version: 2,
+    version: 3,
     values: {},
     theta: 0,
-    part: 'linkA',
+    part: 'link',
     show: { lid: false, base: true, hub: true, chain: true },
   };
 }
@@ -26,7 +24,7 @@ function loadState() {
   const base = defaultState();
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (!saved || saved.version !== 2) return base;
+    if (!saved || saved.version !== 3) return base;
     return {
       ...base,
       ...saved,
@@ -89,6 +87,7 @@ let inFlight = false;
 let dirty = false;
 let timer = null;
 let requestId = 0;
+let busyExport = false;
 
 function setStatus(text, kind = '') {
   const el = $('status');
@@ -108,11 +107,33 @@ function generate() {
   }
   inFlight = true;
   dirty = false;
-  setStatus('Gerando…', 'busy');
-  worker.postMessage({ id: ++requestId, request: { values: state.values } });
+  setStatus(lastResult ? 'Gerando…' : 'Carregando o OpenCascade (só na primeira vez, leva alguns segundos)…', 'busy');
+  genId = ++requestId;
+  worker.postMessage({ id: genId, type: 'build', request: request() });
+}
+
+const request = () => ({ values: { ...state.values } });
+const exports = new Map(); // id → { resolve, reject }
+let genId = 0;
+
+/** Asks the worker for STEP files of the current design. */
+function exportFiles(which) {
+  const id = ++requestId;
+  return new Promise((resolve, reject) => {
+    exports.set(id, { resolve, reject });
+    worker.postMessage({ id, type: 'export', which, request: request() });
+  });
 }
 
 worker.onmessage = ({ data }) => {
+  const pending = exports.get(data.id);
+  if (pending) {
+    exports.delete(data.id);
+    if (data.error) pending.reject(new Error(data.error));
+    else pending.resolve(data.result.files);
+    return;
+  }
+  if (data.id !== genId) return;
   inFlight = false;
   if (dirty) {
     generate();
@@ -145,6 +166,8 @@ worker.onmessage = ({ data }) => {
 
 worker.onerror = (e) => {
   inFlight = false;
+  for (const p of exports.values()) p.reject(new Error('O gerador parou.'));
+  exports.clear();
   setStatus(`Erro ao carregar o gerador: ${e.message || 'verifique a conexão'}`, 'error');
 };
 
@@ -250,16 +273,15 @@ function renderInfo(res) {
   const height = parts.hub.max[2] - parts.base.min[2];
   const screwBase = P.floorThickness + d.wallTop + P.lidThickness;
   const screwName = (dia) => (Math.abs(dia - 3.4) < 0.3 ? 'M3' : Math.abs(dia - 4.3) < 0.3 ? 'M4' : `Ø${fmt(dia)} mm`);
-  const pinName = Math.abs(P.pinDiameter - 1.75) < 0.01 ? 'filamento 1,75 mm' : `Ø${fmt(P.pinDiameter, 2)} mm`;
   const rows = [
-    ['Elos', `${d.N} (${d.nA} A + ${d.nB} B)`],
+    ['Elos', `${d.N}, todos iguais`],
     ['Giro', `${fmt(d.rotationDeg, 0)}° (${signed(d.thetaMin / DEG)} a ${signed(d.thetaMax / DEG)})`],
     ['Giro máximo', `${fmt(d.rotationMaxDeg, 0)}° com este canal`],
     ['Espaço para os fios', `${fmt(d.cavityW)} × ${fmt(d.cavityH)} mm`],
-    ['Pinos', `${d.pins.count} × ${pinName}: ${d.pins.count - 1} com ${fmt(d.pins.linkLength)} mm e 1 com ${fmt(d.pins.fixedLength)} mm`],
-    ['Parafusos', `${P.baseHoles} × ${screwName(P.baseHoleDiameter)} ≥ ${fmt(Math.ceil(screwBase + 4), 0)} mm na base; ${P.hubHoles} × ${screwName(P.hubHoleDiameter)} no cubo`],
+    ['Encaixe', 'pino impresso no elo, entra com clique'],
+    ['Parafusos', `4 × ${screwName(P.terminalScrewHole)} × 8 mm nas pontas; ${P.baseHoles} × ${screwName(P.baseHoleDiameter)} ≥ ${fmt(Math.ceil(screwBase + 4), 0)} mm na base; ${P.hubHoles} × ${screwName(P.hubHoleDiameter)} no cubo`],
     ['Tamanho', `Ø${fmt(outerD, 0)} × ${fmt(height, 1)} mm`],
-    ['Plástico', `${fmt(solidMass(d, parts), 0)} g (100% de preenchimento)`],
+    ['Plástico', `${fmt(res.massG, 0)} g (100% de preenchimento)`],
   ];
   const list = h('dl', { class: 'facts' }, rows.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
   info.replaceChildren(
@@ -277,7 +299,8 @@ function renderInfo(res) {
       h(
         'p',
         { class: 'legend' },
-        'Montagem: A, B, A, B… começando e terminando num elo A (laranja). O pino atravessa as duas chapas; derreta as pontas com o ferro de solda.',
+        'Montagem: passe os fios por dentro dos elos como contas num colar e empurre cada elo no anterior até dar o clique. ' +
+          'A corrente começa na ponta fixa (azul-claro, presa na parede) e termina na ponta do cubo.',
       ),
     ),
   );
@@ -311,68 +334,44 @@ window.addEventListener('resize', updateInsets);
 // ---------- downloads ----------
 
 const PART_CHOICES = [
-  { value: 'linkA', label: (d) => `Elo A (imprima ${d.nA})` },
-  { value: 'linkB', label: (d) => `Elo B (imprima ${d.nB})` },
-  { value: 'links', label: (d) => `Todos os ${d.N} elos numa mesa` },
-  { value: 'base', label: () => 'Base (fixa)' },
-  { value: 'hub', label: () => 'Cubo (gira)' },
-  { value: 'lid', label: () => 'Tampa' },
+  { value: 'link', label: (d) => `Elo (imprima ${d.N})`, generic: 'Elo' },
+  { value: 'links', label: (d) => `Todos os ${d.N} elos numa mesa`, generic: 'Todos os elos numa mesa' },
+  { value: 'fixedTerminal', label: () => 'Ponta fixa (na parede)', generic: 'Ponta fixa (na parede)' },
+  { value: 'hubTerminal', label: () => 'Ponta do cubo', generic: 'Ponta do cubo' },
+  { value: 'base', label: () => 'Base (fixa)', generic: 'Base (fixa)' },
+  { value: 'hub', label: () => 'Cubo (gira)', generic: 'Cubo (gira)' },
+  { value: 'lid', label: () => 'Tampa', generic: 'Tampa' },
+  { value: 'assembly', label: () => 'Conjunto montado (para o CAD do robô)', generic: 'Conjunto montado' },
 ];
+
+const FILE_NAMES = {
+  link: (d) => `elo-x${d.N}`,
+  links: (d) => `elos-${d.N}-mesa`,
+  fixedTerminal: () => 'ponta-fixa',
+  hubTerminal: () => 'ponta-cubo',
+  base: () => 'base',
+  hub: () => 'cubo',
+  lid: () => 'tampa',
+  assembly: () => 'conjunto-montado',
+};
 
 function setDownloads(on) {
   const sel = $('part');
   const d = lastResult?.design;
-  const generic = { linkA: 'Elo A', linkB: 'Elo B', links: 'Todos os elos numa mesa', base: 'Base (fixa)', hub: 'Cubo (gira)', lid: 'Tampa' };
+  if (!PART_CHOICES.some((c) => c.value === state.part)) state.part = 'link';
   sel.replaceChildren(
-    ...PART_CHOICES.map((c) => h('option', { value: c.value, selected: c.value === state.part }, on && d ? c.label(d) : generic[c.value])),
+    ...PART_CHOICES.map((c) => h('option', { value: c.value, selected: c.value === state.part }, on && d ? c.label(d) : c.generic)),
   );
   sel.disabled = !on;
-  $('download').disabled = !on;
-  $('download-zip').disabled = !on;
+  $('download').disabled = !on || busyExport;
+  $('download-zip').disabled = !on || busyExport;
 }
 
 function tag(d) {
   return `${fmt(d.params.hubDiameter, 0)}x${fmt(d.params.wallDiameter, 0)}`;
 }
 
-/** Every link laid out on one bed, in print orientation. */
-function linksLayout(d, parts) {
-  const dx = d.p + 2 * d.tongueR + 3;
-  const dy = d.W + 3;
-  const cols = Math.max(1, Math.ceil(Math.sqrt((d.N * dy) / dx)));
-  const rows = Math.ceil(d.N / cols);
-  const items = [];
-  for (let i = 0; i < d.N; i++) {
-    const kind = i % 2 === 0 ? 'linkA' : 'linkB';
-    const c = i % cols;
-    const r = Math.floor(i / cols);
-    items.push({
-      positions: parts[kind].positions,
-      indices: parts[kind].indices,
-      offset: [c * dx - (cols * dx) / 2 + d.tongueR, r * dy - (rows * dy) / 2 + d.W / 2, printOffsetZ(d, kind)],
-    });
-  }
-  return items;
-}
-
-function stlFor(choice) {
-  const { design: d, parts } = lastResult;
-  const t = tag(d);
-  if (choice === 'links') {
-    return { name: `turret-chain-${t}-elos-${d.N}-mesa.stl`, buffer: meshesToBinarySTL(linksLayout(d, parts), `Turret Chain Kit ${d.N} elos`) };
-  }
-  const names = {
-    linkA: `elo-A-x${d.nA}`,
-    linkB: `elo-B-x${d.nB}`,
-    base: 'base',
-    hub: 'cubo',
-    lid: 'tampa',
-  };
-  const part = parts[choice];
-  const name = `turret-chain-${t}-${names[choice]}.stl`;
-  const buffer = meshesToBinarySTL([{ positions: part.positions, indices: part.indices, offset: [0, 0, printOffsetZ(d, choice)] }], `Turret Chain Kit ${name}`);
-  return { name, buffer };
-}
+const stepName = (d, which) => `turret-chain-${tag(d)}-${FILE_NAMES[which](d)}.step`;
 
 function saveBlob(blob, name) {
   const url = URL.createObjectURL(blob);
@@ -383,7 +382,7 @@ function saveBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-function readme(d, parts) {
+function readme(d, massG) {
   const P = d.params;
   const lines = [
     'Turret Chain Kit — corrente porta-cabos giratória para torre',
@@ -391,26 +390,52 @@ function readme(d, parts) {
     `Cubo Ø${fmt(P.hubDiameter)} mm, parede Ø${fmt(P.wallDiameter)} mm, giro de ${fmt(d.rotationDeg, 0)}° (${signed(d.thetaMin / DEG)} a ${signed(d.thetaMax / DEG)}).`,
     `Corrente: ${d.N} elos de passo ${fmt(d.p)} mm, ${fmt(d.W)} × ${fmt(d.H)} mm. Vão para cabos ${fmt(d.cavityW)} × ${fmt(d.cavityH)} mm.`,
     '',
-    'Imprimir (já orientados para a mesa, sem suporte):',
-    `  ${d.nA} × elo A`,
-    `  ${d.nB} × elo B`,
-    '  1 × base, 1 × cubo, 1 × tampa',
+    'Arquivos STEP (sólidos exatos; abrem no Bambu Studio, Orca, PrusaSlicer, Fusion, Onshape, SolidWorks):',
+    `  ${stepName(d, 'link')}: um elo, já deitado de lado para imprimir. Imprima ${d.N}.`,
+    `  ${stepName(d, 'links')}: os ${d.N} elos numa mesa só.`,
+    '  ponta-fixa, ponta-cubo: as duas pontas da corrente, em pé sobre o bloco dos parafusos.',
+    '  base, cubo, tampa: em pé, como montam.',
+    `  ${stepName(d, 'assembly')}: tudo montado no meio do giro, para colocar no CAD do robô.`,
+    '',
+    'Impressão: sem suporte. Use PETG ou PLA, 0,2 mm de camada, 3 perímetros.',
+    'Os elos têm o pino impresso: não precisa de pino de metal nem de filamento.',
     '',
     'Comprar / separar:',
-    `  ${d.pins.count} pinos Ø${fmt(P.pinDiameter, 2)} mm: ${d.pins.count - 1} com ${fmt(d.pins.linkLength)} mm e 1 com ${fmt(d.pins.fixedLength)} mm (corte com ~1 mm a mais e derreta as pontas)`,
+    `  4 parafusos M3 × 8 mm para as pontas (2 na parede, 2 por dentro do cubo)`,
     `  ${P.baseHoles} parafusos para base + tampa (furo Ø${fmt(P.baseHoleDiameter)} mm), comprimento ≥ ${fmt(Math.ceil(P.floorThickness + d.wallTop + P.lidThickness + 4), 0)} mm + chassi`,
     `  ${P.hubHoles} parafusos para o cubo (furo Ø${fmt(P.hubHoleDiameter)} mm)`,
     '',
     'Montagem:',
-    '  1. Ligue os elos na ordem A, B, A, B… A chapa do A fica por cima da do B na junta.',
-    '  2. Prenda o primeiro elo (A) na âncora da base e o último (A) na âncora do cubo.',
-    '  3. Passe os cabos por cima, entre as abas, e saia pelas janelas das âncoras.',
-    '  4. Gire o cubo até o meio do curso (θ = 0) antes de fechar a tampa.',
+    '  1. Passe os fios por dentro dos elos, como contas num colar, todos virados para o mesmo lado.',
+    '  2. Empurre o pino de um elo na boca do elo da frente (a que tem a fenda) até dar o clique.',
+    '     Comece pela ponta fixa e termine na ponta do cubo.',
+    '  3. Parafuse a ponta fixa na parede da base e a ponta do cubo no cubo (parafusos por dentro).',
+    '  4. Saia com os fios pelas janelas: na parede da base e para dentro do cubo.',
+    '  5. Gire o cubo até o meio do curso antes de fechar a tampa.',
     '',
-    `Plástico estimado: ${fmt(solidMass(d, parts), 0)} g com 100% de preenchimento.`,
+    'Para soltar um elo: dobre a junta reta e puxe com firmeza, ou abra os braços da fenda com uma chave de fenda pequena.',
+    '',
+    `Plástico estimado: ${fmt(massG, 0)} g com 100% de preenchimento.`,
   ];
   if (d.issues.length) lines.push('', 'Avisos:', ...d.issues.map((i) => `  - ${i.text}`));
   return lines.join('\r\n');
+}
+
+async function withExport(label, job) {
+  if (busyExport || !lastResult?.parts) return;
+  busyExport = true;
+  setDownloads(true);
+  const before = $('status').textContent;
+  setStatus(label, 'busy');
+  try {
+    await job();
+    setStatus(before, 'ok');
+  } catch (err) {
+    setStatus(`Erro ao gerar o STEP: ${err.message}`, 'error');
+  } finally {
+    busyExport = false;
+    setDownloads(Boolean(lastResult?.parts));
+  }
 }
 
 $('part').addEventListener('change', (e) => {
@@ -418,23 +443,26 @@ $('part').addEventListener('change', (e) => {
   save();
 });
 
-$('download').addEventListener('click', () => {
-  if (!lastResult?.parts) return;
-  const { name, buffer } = stlFor(state.part);
-  saveBlob(new Blob([buffer], { type: 'model/stl' }), name);
-});
+$('download').addEventListener('click', () =>
+  withExport('Gerando o STEP…', async () => {
+    const d = lastResult.design;
+    const which = state.part;
+    const [file] = await exportFiles([which]);
+    saveBlob(new Blob([file.bytes], { type: 'model/step' }), stepName(d, which));
+  }),
+);
 
-$('download-zip').addEventListener('click', () => {
-  if (!lastResult?.parts) return;
-  const files = PART_CHOICES.map((c) => {
-    const { name, buffer } = stlFor(c.value);
-    return { name, data: new Uint8Array(buffer) };
-  });
-  const d = lastResult.design;
-  files.push({ name: 'LEIA-ME.txt', data: readme(d, lastResult.parts) });
-  files.push({ name: 'parametros.json', data: JSON.stringify({ values: state.values, params: d.params }, null, 2) });
-  saveBlob(new Blob([zipStore(files)], { type: 'application/zip' }), `turret-chain-${tag(d)}.zip`);
-});
+$('download-zip').addEventListener('click', () =>
+  withExport('Gerando os STEP de todas as peças…', async () => {
+    const d = lastResult.design;
+    const massG = lastResult.massG;
+    const got = await exportFiles(PART_CHOICES.map((c) => c.value));
+    const files = got.map((f) => ({ name: stepName(d, f.which), data: f.bytes }));
+    files.push({ name: 'LEIA-ME.txt', data: readme(d, massG) });
+    files.push({ name: 'parametros.json', data: JSON.stringify({ values: state.values, params: d.params }, null, 2) });
+    saveBlob(new Blob([zipStore(files)], { type: 'application/zip' }), `turret-chain-${tag(d)}.zip`);
+  }),
+);
 
 // ---------- toolbar ----------
 

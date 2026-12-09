@@ -3,14 +3,18 @@
 Gerador de **corrente porta-cabos giratória** imprimível em 3D, no estilo da *twisterchain*
 da igus, para levar os cabos do chassi até a **torre** de um robô FTC girando nos dois sentidos.
 Você ajusta o cubo, o canal e o giro; o programa calcula quantos elos são necessários e o
-batente de cada junta, mostra a corrente andando em 3D e gera os STL de todas as peças.
+batente de cada junta, mostra a corrente andando em 3D e gera **arquivos STEP** (sólidos
+exatos) de todas as peças. Os elos são todos iguais e têm o **pino impresso**: um elo entra no
+outro com um clique, sem pino de metal nem ferro de solda.
 
-Tudo roda **no navegador de quem usa**: a geometria é calculada localmente (WebAssembly),
-nada é enviado a servidor. O site é estático e pode ser hospedado em qualquer lugar.
+Tudo roda **no navegador de quem usa**: a geometria é calculada localmente com o OpenCascade
+(o mesmo núcleo de CAD do FreeCAD, em WebAssembly), nada é enviado a servidor. O site é
+estático e pode ser hospedado em qualquer lugar.
 
 > *English: browser-based generator of a 3D-printable rotary cable carrier (twisterchain-style)
-> for FTC robot turrets: links, base, hub and lid, sized from the turret, the channel and the
-> rotation you need. Static site, all geometry runs client-side. Apache 2.0.*
+> for FTC robot turrets. Identical snap-together links with printed pins, chain ends, base, hub
+> and lid, exported as STEP solids (OpenCascade in WebAssembly). Static site, all geometry runs
+> client-side. Apache 2.0.*
 
 ## Como funciona
 
@@ -26,13 +30,14 @@ nada é enviado a servidor. O site é estático e pode ser hospedado em qualquer
         └──────────────────────────────┘
 ```
 
-O cubo gira com a torre; a parede fica presa no chassi. A corrente sai de uma **âncora fixa**
-na parede, corre encostada nela, faz o U e volta enrolada no cubo até a **âncora do cubo**.
+O cubo gira com a torre; a parede fica presa no chassi. A corrente sai da **ponta fixa**
+parafusada na parede, corre encostada nela, faz o U e volta enrolada no cubo até a **ponta do
+cubo**.
 Girar o cubo passa corrente de um trecho para o outro.
 
 - Giro total ≈ comprimento útil da corrente × (1/Ri + 1/Ro), em radianos, com Ri e Ro os raios
   da linha de centro da corrente no cubo e na parede.
-- Giro máximo ≈ 360° × (1 + Ri/Ro), menos o espaço das âncoras e do U. Com cubo de 80 mm e
+- Giro máximo ≈ 360° × (1 + Ri/Ro), menos o espaço das pontas e do U. Com cubo de 80 mm e
   parede de 170 mm dá uns 490°.
 - O raio da curva em U é metade da distância entre os dois trechos. Por isso o canal precisa
   ter pelo menos 3× a largura da corrente.
@@ -41,15 +46,24 @@ Girar o cubo passa corrente de um trecho para o outro.
 
 | Peça | O que é | Quantas |
 |---|---|---|
-| **Elo A** | Canal em U com a chapa de baixo um nível acima da do B e as laterais chanfradas nas pontas | (N + 1) / 2 |
-| **Elo B** | O mesmo elo com a chapa no nível de baixo; A e B se alternam e as chapas se sobrepõem na junta | (N − 1) / 2 |
-| **Base** | Fundo, parede externa, orelhas de fixação, âncora fixa e a saída dos cabos | 1 |
-| **Cubo** | Anel que gira com a torre, com ressaltos para os parafusos e a âncora do cubo com janela para dentro | 1 |
+| **Elo** | Tubo fechado (chapa em cima, chapa embaixo e duas laterais). Atrás tem a língua com um pino impresso para cima e outro para baixo; na frente, a boca redonda com uma fenda em forma de buraco de fechadura | N, todos iguais |
+| **Ponta fixa** | Continua a corrente encostada na parede. Recebe o primeiro elo, tem uma janela para os fios saírem pela parede e um bloco com 2 furos para M3 | 1 |
+| **Ponta do cubo** | Continua a corrente em volta do cubo. Entra no último elo, tem uma janela para os fios entrarem no cubo e um bloco com 2 furos para M3 | 1 |
+| **Base** | Fundo, parede externa, orelhas de fixação, a saída dos fios (aberta em cima) e os furos da ponta fixa | 1 |
+| **Cubo** | Anel que gira com a torre, com ressaltos para os parafusos, a janela dos fios e os furos da ponta do cubo | 1 |
 | **Tampa** | Fecha o canal por cima e segura a corrente deitada; usa os mesmos parafusos da base | 1 |
 
-A corrente sempre tem um número **ímpar** de elos: começa e termina num elo A.
-O ZIP traz cada peça já virada para a mesa, um STL com **todos os elos numa mesa**, a lista
-de compras e a montagem (`LEIA-ME.txt`) e os parâmetros usados (`parametros.json`).
+O ZIP traz um STEP de cada peça já virada para a mesa, um STEP com **todos os elos numa
+mesa**, o **conjunto montado** (para colocar no CAD do robô: Onshape, Fusion, SolidWorks), a
+lista de compras e a montagem (`LEIA-ME.txt`) e os parâmetros usados (`parametros.json`).
+Bambu Studio, OrcaSlicer e PrusaSlicer abrem STEP direto.
+
+### O encaixe com clique
+
+O pino de cada elo entra pela fenda da boca do elo anterior. A fenda é um pouco mais estreita
+que o pino (0,25 mm); em volta do furo, um rasgo em arco solta um anel com dois braços, que
+abrem quando o pino passa e fecham atrás dele. Depois do clique o pino gira folgado no furo
+(0,2 mm de folga no raio). Não há chapa para dobrar nem pino para cortar.
 
 ## O que você ajusta
 
@@ -61,7 +75,7 @@ Só quatro coisas:
 - **Tamanho da corrente**: pequena, média ou grande. Maior cabe mais fio, mas precisa de mais
   espaço entre o cubo e a parede.
 
-O resto (espessuras, folgas, pinos, parafusos) usa valores padrão, que ficam em
+O resto (espessuras, folgas do pino, aperto do clique, parafusos) usa valores padrão, que ficam em
 [`src/core/config.js`](src/core/config.js).
 
 ## Regras que o gerador segue
@@ -74,26 +88,30 @@ O resto (espessuras, folgas, pinos, parafusos) usa valores padrão, que ficam em
   dos batentes.
 - O círculo dos pinos no cubo é afastado o bastante para o meio de cada elo reto não raspar
   no cubo, e o da parede tem folga de 0,3 mm.
-- Nenhuma peça precisa de suporte: elos impressos com a chapa na mesa, abas com chanfro de
-  45°, rebaixos dos pinos a 45°. A janela do cubo é uma ponte curta.
+- Elos impressos **deitados de lado**: as chapas ficam em pé, então a fenda e os braços do
+  clique saem limpos e o pino sai na horizontal, curto. As pontas imprimem em pé, sobre o
+  bloco dos parafusos. Nenhuma peça precisa de suporte.
 - Os testes conferem, para várias medidas, que a corrente fecha em todo o giro, que nenhum
-  elo encosta na base, no cubo ou em outro elo, que as juntas só travam depois do ângulo
-  calculado e que os elos não têm balanço além de 45°.
+  elo encosta na base, no cubo, nas pontas ou em outro elo, que as juntas só travam depois do
+  ângulo calculado, que ao empurrar um elo no outro só o pino aperta a fenda e que os STEP
+  saem com um sólido por peça.
 - Quando algo não cabe, o painel explica o que mudar e as peças não são geradas.
 
 ### Impressão e montagem
 
-1. Imprima uns três elos primeiro (PETG ou nylon; PLA serve para testar) e confira a folga da
-   junta e do pino.
-2. Monte a corrente na ordem A, B, A, B…: a chapa do A fica por cima da do B. Pino de
-   filamento de 1,75 mm cortado com ~1 mm a mais, com as pontas derretidas no ferro de solda
-   (ou parafuso M2 com porca).
-3. Prenda o último elo (A) na âncora do cubo, coloque o cubo com a corrente dentro da base e
-   prenda o primeiro elo (A) na âncora fixa pelo furo de baixo da base.
-4. Passe os cabos por cima, entre as abas, entrando pela saída da parede e saindo pela janela
-   do cubo. Prefira cabos com capa trançada: eles não escapam pelos vãos das laterais.
+1. Imprima três elos primeiro (PETG é o ideal; PLA serve) e teste o clique e o giro da junta.
+   Se estiver duro demais ou solto demais, ajuste `pinInterference` e `pinClearance` em
+   [`src/core/config.js`](src/core/config.js).
+2. Passe os fios por dentro dos elos, como contas num colar, todos virados para o mesmo lado.
+3. Comece pela ponta fixa: empurre o pino do primeiro elo na boca dela até dar o clique, e assim
+   por diante. Termine encaixando a ponta do cubo no último elo.
+4. Parafuse a ponta fixa na parede da base (2 × M3 × 8 por fora) e a ponta do cubo no cubo
+   (2 × M3 × 8 por dentro). Os fios saem pela janela da parede e entram pela janela do cubo.
 5. Deixe a torre no meio do curso (θ = 0) e feche a tampa. Os parafusos longos atravessam
    tampa, parede e base até o chassi. Limite o giro no software da torre à faixa mostrada.
+
+Para soltar um elo, deixe a junta reta e puxe com firmeza, ou abra os braços da fenda com uma
+chave de fenda pequena.
 
 ## Rodar localmente
 
@@ -131,11 +149,12 @@ src/main.js              estado, painéis, worker, animação do giro, downloads
 src/ui.js                painéis gerados a partir das definições de campo
 src/viewer.js            prévia 3D (three.js)
 src/worker.js            geração fora da thread principal
-src/stl.js, src/zip.js   escrita de STL binário e do ZIP
+src/zip.js               escrita do ZIP
 src/core/config.js       campos da tela, tamanhos de corrente e valores padrão
 src/core/design.js       raios, ângulos dos batentes, número de elos, faixa de giro, avisos
 src/core/path.js         posição de cada elo para um ângulo da torre
-src/geometry/            uma função por peça + wrapper do manifold-3d
+src/geometry/            uma função por peça (elo, pontas, base, cubo, tampa), a junta
+                         com o clique, ajudantes do OpenCascade e a exportação STEP
 tests/                   testes que rodam no navegador
 tools/serve.ps1          servidor local para Windows
 ```
@@ -145,19 +164,21 @@ A interface é montada a partir dali.
 
 ## Dependências
 
-Carregadas de CDN (jsDelivr) em versões fixas:
+Carregadas de CDN em versões fixas:
 
-- [manifold-3d](https://github.com/elalish/manifold) 3.5.5 — operações booleanas robustas
-  em WebAssembly (Apache 2.0)
-- [three.js](https://threejs.org) 0.170.0 — prévia 3D (MIT)
+- [replicad](https://replicad.xyz) 1.2.2 (jsDelivr) — camada sobre o OpenCascade para criar
+  sólidos e exportar STEP (MIT)
+- [replicad-opencascadejs](https://github.com/sgenoud/replicad) 1.2.1 (unpkg) — o
+  [OpenCascade](https://dev.opencascade.org) compilado para WebAssembly (LGPL 2.1). O arquivo
+  `.wasm` tem uns 23 MB e passa do limite do jsDelivr, por isso vem do unpkg; o navegador
+  guarda em cache depois da primeira vez.
+- [three.js](https://threejs.org) 0.170.0 (jsDelivr) — prévia 3D (MIT)
 
 ## Próximos passos
 
-- Pino impresso com trava, para montar sem filamento nem ferro de solda.
 - Batente mecânico de várias voltas e suporte para o sensor de zero da torre (ímã ou fim de
   curso).
-- Exportar STEP para montar no Onshape.
-- Peça de teste de folga (dois elos e um pino) para calibrar a impressora antes da corrente.
+- Peça de teste do clique (uma boca e uma língua) para calibrar a impressora antes da corrente.
 
 ## Licença
 

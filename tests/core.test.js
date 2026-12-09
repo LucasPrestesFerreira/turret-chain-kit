@@ -3,7 +3,6 @@ import { FIELDS, DEFAULTS, CHAIN_SIZES } from '../src/core/config.js';
 import { resolveParams } from '../src/core/params.js';
 import { computeDesign, DEG } from '../src/core/design.js';
 import { solvePose } from '../src/core/path.js';
-import { meshToBinarySTL, meshesToBinarySTL } from '../src/stl.js';
 import { crc32, zipStore } from '../src/zip.js';
 
 const design = (values = {}, cables) => computeDesign(resolveParams(values, cables));
@@ -37,13 +36,24 @@ test('parâmetros: lista de cabos é limpa', () => {
   assert(p.cables[1].qty === 0 && p.cables[1].d === 0.5);
 });
 
-test('projeto padrão: sem erros, elos ímpares e giro pedido', () => {
+test('projeto padrão: sem erros e giro pedido', () => {
   const d = design();
   assert(!errors(d).length, `erros: ${errors(d)}`);
-  assert(d.N % 2 === 1 && d.nA + d.nB === d.N && d.nA === d.nB + 1);
+  assert(d.N >= 3);
   assert(d.rotationDeg >= DEFAULTS.rotationDeg - 0.5, `giro ${d.rotationDeg}`);
   assert(d.rotationMaxDeg >= d.rotationDeg - 1e-6);
   near(d.thetaMin, -d.thetaMax, 1e-9, 'faixa centrada');
+});
+
+test('encaixe: pino folgado no furo, apertado na garganta, cabe na língua', () => {
+  for (const chainSize of ['small', 'medium', 'large']) {
+    const d = design({ chainSize });
+    assert(!errors(d).length, `${chainSize}: ${errors(d)}`);
+    assert(d.holeR > d.pinR && d.throat < 2 * d.pinR, chainSize);
+    assert(d.tongueR - d.pinR >= 1, `${chainSize}: língua fina`);
+    assert(d.reliefR + d.reliefW <= d.Rf - 1, `${chainSize}: braço sem apoio`);
+    assert(d.xMale > d.xJoggle, chainSize);
+  }
 });
 
 test('batentes cobrem a curva em U e o cubo, e nenhuma junta passa deles', () => {
@@ -107,18 +117,6 @@ test('os três tamanhos de corrente funcionam com as medidas padrão', () => {
     const d = design({ chainSize });
     assert(!errors(d).length, `${chainSize}: ${errors(d)}`);
   }
-});
-
-test('STL binário: cabeçalho, contagem e deslocamento', () => {
-  const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
-  const indices = new Uint32Array([0, 1, 2]);
-  const one = meshToBinarySTL(positions, indices, 'x', [0, 0, 5]);
-  assert(one.byteLength === 84 + 50);
-  const v = new DataView(one);
-  assert(v.getUint32(80, true) === 1);
-  near(v.getFloat32(84 + 12 + 8, true), 5, 1e-6, 'z deslocado');
-  const two = meshesToBinarySTL([{ positions, indices }, { positions, indices, offset: [10, 0, 0] }]);
-  assert(new DataView(two).getUint32(80, true) === 2);
 });
 
 test('ZIP: CRC conhecido e estrutura', () => {

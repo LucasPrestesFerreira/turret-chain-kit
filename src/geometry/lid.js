@@ -3,14 +3,14 @@
 
 import { baseHoleCenters } from './base.js';
 
-export function buildLid(k, d) {
+export function buildLid(cad, d) {
   const P = d.params;
   const outerR = d.RWall + P.outerWallThickness;
   const holes = baseHoleCenters(d);
-  const outline = k.union2([k.annulus(d.rHub + P.radialGap, outerR), ...holes.map(([x, y]) => k.circle(d.baseLugR, x, y, 32))]);
-  const lid = k.prism(outline, d.lidZ, d.lidZ + P.lidThickness);
-  return k.subtract(
+  const outline = cad.join([cad.annulus(d.rHub + P.radialGap, outerR), ...holes.map(([x, y]) => cad.circle(d.baseLugR, x, y))]);
+  const lid = outline.prism(d.lidZ, d.lidZ + P.lidThickness);
+  return cad.subtract(
     lid,
-    holes.map(([x, y]) => k.cylinder(x, y, d.lidZ - 1, P.lidThickness + 2, P.baseHoleDiameter / 2, P.baseHoleDiameter / 2, 32)),
+    holes.map(([x, y]) => cad.cylinder(P.baseHoleDiameter / 2, P.lidThickness + 2, [x, y, d.lidZ - 1])),
   );
 }
