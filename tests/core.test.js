@@ -1,0 +1,128 @@
+import { test, assert, near } from './harness.js';
+import { FIELDS, DEFAULTS, DEFAULT_CABLES } from '../src/core/config.js';
+import { resolveParams } from '../src/core/params.js';
+import { computeDesign, DEG } from '../src/core/design.js';
+import { solvePose } from '../src/core/path.js';
+import { meshToBinarySTL, meshesToBinarySTL } from '../src/stl.js';
+import { crc32, zipStore } from '../src/zip.js';
+
+const design = (mode, values = {}, cables = DEFAULT_CABLES) => computeDesign(resolveParams(mode, values, cables));
+const errors = (d) => d.issues.filter((i) => i.level === 'error').map((i) => i.code);
+
+test('parâmetros: padrão completo nos dois modos', () => {
+  for (const mode of ['iniciante', 'pro']) {
+    const p = resolveParams(mode, {});
+    for (const f of FIELDS) assert(p[f.key] === DEFAULTS[f.key], `${mode}: ${f.key}`);
+    assert(p.cables.length === DEFAULT_CABLES.length);
+  }
+});
+
+test('parâmetros: fora da faixa é limitado e arredondado ao passo', () => {
+  const p = resolveParams('pro', { hubDiameter: 1000, chainWidth: 12.345, rotationDeg: -5 });
+  assert(p.hubDiameter === 300, `hub ${p.hubDiameter}`);
+  near(p.chainWidth, 12.3, 1e-9, 'largura');
+  assert(p.rotationDeg === 30);
+});
+
+test('parâmetros: no Iniciante, campos Pro ficam no padrão e opções pegam a mais próxima', () => {
+  const p = resolveParams('iniciante', { plateThickness: 3, pinDiameter: 1.9, baseHoleDiameter: 4 });
+  assert(p.plateThickness === DEFAULTS.plateThickness, 'campo Pro escondido');
+  assert(p.pinDiameter === 2, `pino ${p.pinDiameter}`);
+  assert(p.baseHoleDiameter === 4.3, `furo ${p.baseHoleDiameter}`);
+});
+
+test('parâmetros: lista de cabos é limpa', () => {
+  const p = resolveParams('pro', {}, [{ label: 'x', qty: 2.6, d: 99 }, { qty: -1 }, null]);
+  assert(p.cables[0].qty === 3 && p.cables[0].d === 30);
+  assert(p.cables[1].qty === 0 && p.cables[1].d === 0.5);
+});
+
+test('projeto padrão: sem erros, elos ímpares e giro pedido', () => {
+  const d = design('iniciante');
+  assert(!errors(d).length, `erros: ${errors(d)}`);
+  assert(d.N % 2 === 1 && d.nA + d.nB === d.N && d.nA === d.nB + 1);
+  assert(d.rotationDeg >= DEFAULTS.rotationDeg - 0.5, `giro ${d.rotationDeg}`);
+  assert(d.rotationMaxDeg >= d.rotationDeg - 1e-6);
+  near(d.thetaMin, -d.thetaMax, 1e-9, 'faixa centrada');
+});
+
+test('batentes cobrem a curva em U e o cubo, e nenhuma junta passa deles', () => {
+  const d = design('pro');
+  assert(d.alphaL > d.alphaU && d.alphaR > d.alphaHub);
+  assert(d.maxJointL <= d.alphaL + 0.5 * DEG, `esquerda ${d.maxJointL / DEG}`);
+  assert(d.maxJointR <= d.alphaR + 0.5 * DEG, `direita ${d.maxJointR / DEG}`);
+});
+
+test('posição da corrente fecha em todo o giro', () => {
+  const d = design('pro');
+  const g = d.geom;
+  for (let i = 0; i <= 12; i++) {
+    const theta = d.thetaMin + ((d.thetaMax - d.thetaMin) * i) / 12;
+    const phiM = d.phiH0 + theta;
+    const pose = solvePose(g, phiM);
+    assert(pose.ok, `θ=${theta / DEG}`);
+    const P = pose.pivots;
+    near(P[0], g.Ro * Math.cos(g.phiF), 1e-6, 'início x');
+    near(P[1], g.Ro * Math.sin(g.phiF), 1e-6, 'início y');
+    near(P[2 * g.N], g.Ri * Math.cos(phiM), 1e-4, 'fim x');
+    near(P[2 * g.N + 1], g.Ri * Math.sin(phiM), 1e-4, 'fim y');
+    for (let k = 0; k < g.N; k++) {
+      near(Math.hypot(P[2 * k + 2] - P[2 * k], P[2 * k + 3] - P[2 * k + 1]), g.pitch, 1e-6, `passo ${k}`);
+    }
+    for (let k = 0; k <= g.N; k++) {
+      const r = Math.hypot(P[2 * k], P[2 * k + 1]);
+      assert(r > g.Ri - 0.01 && r < g.Ro + 0.01, `pino ${k} fora do canal: r=${r}`);
+    }
+    for (const j of pose.joints) assert(j <= d.alphaL + 0.5 * DEG && -j <= d.alphaR + 0.5 * DEG, `junta ${j / DEG}`);
+  }
+});
+
+test('giro maior que o possível avisa e usa o máximo', () => {
+  const d = design('pro', { rotationDeg: 720 });
+  assert(!errors(d).length);
+  assert(d.issues.some((i) => i.code === 'rotation'));
+  near(d.rotationDeg, d.rotationMaxDeg, 1, 'usa o máximo');
+});
+
+test('canal estreito e cabo grosso dão erro', () => {
+  assert(errors(design('pro', { hubDiameter: 120, wallDiameter: 150 })).includes('channel'));
+  assert(errors(design('pro', {}, [{ label: 'grosso', qty: 1, d: 12 }])).includes('cable-fit'));
+});
+
+test('outras medidas também fecham', () => {
+  const cases = [
+    { hubDiameter: 60, wallDiameter: 130, chainWidth: 10, pitch: 8 },
+    { hubDiameter: 120, wallDiameter: 230, chainWidth: 14, chainHeight: 20, rotationDeg: 300 },
+    { rotationDeg: 120, fixedExitDeg: -90 },
+  ];
+  for (const values of cases) {
+    const d = design('pro', values);
+    assert(!errors(d).length, `${JSON.stringify(values)}: ${errors(d)}`);
+    assert(d.rotationDeg >= Math.min(values.rotationDeg ?? 400, d.rotationMaxDeg) - 0.5, `${JSON.stringify(values)}: giro ${d.rotationDeg}`);
+  }
+});
+
+test('STL binário: cabeçalho, contagem e deslocamento', () => {
+  const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
+  const indices = new Uint32Array([0, 1, 2]);
+  const one = meshToBinarySTL(positions, indices, 'x', [0, 0, 5]);
+  assert(one.byteLength === 84 + 50);
+  const v = new DataView(one);
+  assert(v.getUint32(80, true) === 1);
+  near(v.getFloat32(84 + 12 + 8, true), 5, 1e-6, 'z deslocado');
+  const two = meshesToBinarySTL([{ positions, indices }, { positions, indices, offset: [10, 0, 0] }]);
+  assert(new DataView(two).getUint32(80, true) === 2);
+});
+
+test('ZIP: CRC conhecido e estrutura', () => {
+  assert(crc32(new TextEncoder().encode('123456789')) === 0xcbf43926);
+  const z = zipStore([
+    { name: 'a.txt', data: 'olá' },
+    { name: 'b.bin', data: new Uint8Array([1, 2, 3]) },
+  ]);
+  const v = new DataView(z.buffer);
+  assert(v.getUint32(0, true) === 0x04034b50, 'cabeçalho local');
+  const end = z.length - 22;
+  assert(v.getUint32(end, true) === 0x06054b50, 'fim do diretório');
+  assert(v.getUint16(end + 10, true) === 2, 'dois arquivos');
+});

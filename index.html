@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Turret Chain Kit — corrente porta-cabos giratória para torres</title>
+    <meta
+      name="description"
+      content="Gere no navegador uma corrente porta-cabos giratória (tipo twisterchain) imprimível em 3D para a torre do seu robô FTC: elos, base, cubo e tampa."
+    />
+    <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="file-warning" class="file-warning" role="alert" hidden>
+      <strong>Esta página não funciona aberta direto do arquivo.</strong>
+      O navegador bloqueia o gerador assim. No Windows, dê dois cliques em <code>abrir.cmd</code>, na mesma
+      pasta deste arquivo. Em outros sistemas, rode <code>python -m http.server 5173</code> nesta pasta e abra
+      <code>http://localhost:5173/</code>.
+    </div>
+    <script>
+      if (location.protocol === 'file:') document.getElementById('file-warning').hidden = false;
+    </script>
+    <header class="topbar">
+      <div class="brand">
+        <img src="assets/icon.svg" alt="" width="26" height="26" />
+        <span>Turret Chain Kit</span>
+      </div>
+      <div id="mode-switch" class="mode-switch" role="radiogroup" aria-label="Modo"></div>
+    </header>
+
+    <main class="layout">
+      <aside class="sidebar" aria-label="Configurações">
+        <section class="panel intro">
+          <div class="panel-head">
+            <p class="summary">
+              Corrente que leva os cabos do chassi para a torre girando nos dois sentidos. Ajuste o canal, veja a
+              corrente andar e baixe as peças para imprimir.
+            </p>
+            <button id="reset" type="button" class="link">Restaurar</button>
+          </div>
+        </section>
+
+        <div id="groups" class="groups"></div>
+
+        <details class="panel kit" open>
+          <summary>Cabos <span class="hint">o que passa pela corrente</span></summary>
+          <div id="cables" class="cables"></div>
+        </details>
+
+        <footer class="credits">
+          Tudo roda no seu navegador; nada é enviado a servidor.
+          Código aberto sob a licença Apache 2.0.
+        </footer>
+      </aside>
+
+      <section class="stage" aria-label="Prévia">
+        <div id="viewer" class="viewer"></div>
+        <details id="info" class="info" hidden></details>
+        <div id="status" class="status" role="status">Carregando…</div>
+
+        <div class="toolbar">
+          <div class="angle">
+            <button id="play" type="button" class="btn icon" aria-label="Animar giro" aria-pressed="false" disabled></button>
+            <label for="theta">Torre</label>
+            <input id="theta" type="range" min="-180" max="180" step="1" value="0" disabled />
+            <output id="theta-out" for="theta">0°</output>
+          </div>
+          <div class="checks" role="group" aria-label="Peças visíveis">
+            <label class="check"><input id="show-chain" type="checkbox" /> Corrente</label>
+            <label class="check"><input id="show-hub" type="checkbox" /> Cubo</label>
+            <label class="check"><input id="show-base" type="checkbox" /> Base</label>
+            <label class="check"><input id="show-lid" type="checkbox" /> Tampa</label>
+          </div>
+          <button id="fit" type="button" class="btn ghost">Centralizar</button>
+          <div class="downloads">
+            <label for="part" class="visually-hidden">Peça para baixar</label>
+            <select id="part" class="select" disabled></select>
+            <button id="download" type="button" class="btn primary" disabled>Baixar STL</button>
+            <button id="download-zip" type="button" class="btn" disabled title="Todas as peças, a lista de compras e a montagem">
+              Tudo (.zip)
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="src/main.js"></script>
+  </body>
+</html>

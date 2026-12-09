@@ -1,0 +1,7 @@
+Turret Chain Kit
+Copyright 2026 The Turret Chain Kit authors
+
+This product loads, at runtime, third-party software that is not part of this
+repository:
+- manifold-3d (https://github.com/elalish/manifold), Apache License 2.0
+- three.js (https://threejs.org), MIT License

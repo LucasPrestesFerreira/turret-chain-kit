@@ -1,0 +1,33 @@
+// Tiny test harness that runs in the browser (the project has no build step).
+
+const tests = [];
+
+export function test(name, fn) {
+  tests.push({ name, fn });
+}
+
+export function assert(condition, message = 'assertion failed') {
+  if (!condition) throw new Error(message);
+}
+
+export function near(actual, expected, tolerance, message = '') {
+  if (!(Math.abs(actual - expected) <= tolerance)) {
+    throw new Error(`${message} esperado ${expected} ± ${tolerance}, veio ${actual}`);
+  }
+}
+
+export async function run(log) {
+  let passed = 0;
+  const failures = [];
+  for (const t of tests) {
+    try {
+      await t.fn();
+      passed++;
+      log(`ok   ${t.name}`);
+    } catch (err) {
+      failures.push({ name: t.name, error: err.message });
+      log(`FAIL ${t.name}\n     ${err.message}`);
+    }
+  }
+  return { passed, failed: failures.length, failures };
+}
