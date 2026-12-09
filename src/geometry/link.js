@@ -23,6 +23,20 @@ export function buildLink(cad, d) {
   ]);
 }
 
+/**
+ * n small dots on the left wall (the face on top when printing), to tell the links
+ * of the click test apart.
+ */
+export function markDots(cad, d, n) {
+  const x = 0.5 * (d.xJoggle + d.p - d.hw * Math.tan(d.alphaL / 2));
+  const dots = [];
+  for (let i = 0; i < n; i++) {
+    const z = d.H / 2 + (i - (n - 1) / 2) * 2.6;
+    dots.push(cad.cylinder(0.6, 0.6, [x, d.hw + 0.1, z], [0, -1, 0]));
+  }
+  return dots;
+}
+
 /** Link turned to print on its right side (y = −hw on the bed). */
 export function linkPrintPose(shape, d) {
   return shape.clone().rotate(90, [0, 0, 0], [1, 0, 0]).translate([0, 0, d.hw]);

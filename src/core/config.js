@@ -9,6 +9,17 @@ export const CHAIN_SIZES = {
 };
 
 /**
+ * How tight the click is: how much narrower the throat of the keyhole is than the
+ * pin, as a fraction of the pin radius. Printers differ by ±0.1–0.2 mm, so the
+ * user prints the click test (3 links) and picks the one that snapped best.
+ */
+export const CLICK_FITS = {
+  soft: { label: 'Suave', share: 0.16 },
+  normal: { label: 'Normal', share: 0.22 },
+  firm: { label: 'Firme', share: 0.28 },
+};
+
+/**
  * What the page shows. Everything else uses the values in SETTINGS below.
  * - range:   slider from min to max in steps of step
  * - options: one of a list of { value, label }
@@ -65,6 +76,14 @@ export const GROUPS = [
         kind: 'options',
         options: Object.entries(CHAIN_SIZES).map(([value, s]) => ({ value, label: s.label })),
       },
+      {
+        key: 'clickFit',
+        label: 'Aperto do clique',
+        default: 'normal',
+        help: 'Imprima o “teste do clique” (3 elos) e escolha o que encaixou firme sem forçar. Normal serve para a maioria das impressoras com PETG.',
+        kind: 'options',
+        options: Object.entries(CLICK_FITS).map(([value, s]) => ({ value, label: s.label })),
+      },
     ],
   },
 ];
@@ -91,7 +110,7 @@ export const SETTINGS = {
   chainWallThickness: [1.6, 0.8, 4],
   jointGap: [0.3, 0.1, 1],
   pinClearance: [0.2, 0, 0.6],
-  pinInterference: [0.25, 0, 0.8],
+  pinInterference: [0, 0, 0.8], // 0 = from the click fit above
   terminalScrewPilot: [2.5, 1.5, 5],
   terminalScrewHole: [3.4, 2, 6],
   stopMarginDeg: [4, 0, 15],
@@ -109,4 +128,5 @@ export const SETTINGS = {
 export const DEFAULTS = {
   ...Object.fromEntries(Object.entries(SETTINGS).map(([k, [v]]) => [k, v])),
   chainSize: 'medium',
+  clickFit: 'normal',
 };

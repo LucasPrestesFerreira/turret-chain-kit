@@ -3,7 +3,7 @@ import { loadCAD } from '../src/deps.js';
 import { DEG } from '../src/core/design.js';
 import { solvePose } from '../src/core/path.js';
 import { CAD } from '../src/geometry/cad.js';
-import { generateParts, exportStep, printShape, PART_ORDER } from '../src/geometry/build.js';
+import { generateParts, exportStep, printShape, clickTestItems, PART_ORDER } from '../src/geometry/build.js';
 
 const TOL = 1e-3; // mm³: what counts as "not touching"
 
@@ -105,6 +105,18 @@ test('STEP: cabeçalho certo e uma peça por elo no conjunto', async () => {
   const all = text(await exportStep(R, d, shapes, 'assembly'));
   const solids = all.match(/MANIFOLD_SOLID_BREP/g)?.length ?? 0;
   assert(solids === d.N + 5, `conjunto com ${solids} sólidos, esperado ${d.N + 5}`);
+});
+
+test('teste do clique: 3 elos na mesa, sem encostar, cada um com seu aperto', async () => {
+  const { R, design: d } = await parts();
+  const items = clickTestItems(R, d);
+  assert(items.length === 3, 'três elos');
+  for (let i = 0; i < 3; i++) {
+    near(items[i].shape.boundingBox.bounds[0][2], 0, 1e-6, 'na mesa');
+    if (i) assert(overlap(R, items[i - 1].shape, items[i].shape) < TOL, 'elos encostando');
+  }
+  const text = new TextDecoder().decode(await exportStep(R, d, null, 'clickTest'));
+  assert((text.match(/MANIFOLD_SOLID_BREP/g)?.length ?? 0) === 3, 'STEP com 3 sólidos');
 });
 
 test('variações também geram peças', async () => {

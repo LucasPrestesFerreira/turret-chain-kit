@@ -47,6 +47,9 @@ test('projeto padrão: sem erros e giro pedido', () => {
 
 test('encaixe: pino folgado no furo, apertado na garganta, cabe na língua', () => {
   for (const chainSize of ['small', 'medium', 'large']) {
+    const soft = design({ chainSize, clickFit: 'soft' });
+    const firm = design({ chainSize, clickFit: 'firm' });
+    assert(soft.interference < firm.interference && soft.interference >= 0.2, `${chainSize}: apertos`);
     const d = design({ chainSize });
     assert(!errors(d).length, `${chainSize}: ${errors(d)}`);
     assert(d.holeR > d.pinR && d.throat < 2 * d.pinR, chainSize);

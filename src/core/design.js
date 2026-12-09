@@ -6,6 +6,7 @@
 // along the wall at Ro and turns back through a U of radius RU in between.
 
 import { solvePose } from './path.js';
+import { CLICK_FITS } from './config.js';
 
 export const DEG = Math.PI / 180;
 
@@ -156,11 +157,14 @@ export function computeDesign(P) {
   const tongueR = Math.min(hw - tw - 0.6, 0.42 * p, p - xJoggle - 1.4);
   const pinR = Math.min(2.2, Math.max(1.3, 0.42 * tongueR));
   const holeR = pinR + P.pinClearance;
-  const throat = 2 * pinR - P.pinInterference;
+  const interference = P.pinInterference > 0 ? P.pinInterference : (CLICK_FITS[P.clickFit] ?? CLICK_FITS.normal).share * pinR;
+  const throat = 2 * pinR - interference;
   const xMale = Math.min(xJoggle + 1, p - tongueR - 0.4);
   // The ring around the hole is cut free by an arc slot so its two arms flex open
-  // when the pin passes the narrow throat (the click) and close behind it.
-  const armW = Math.min(1.8, Math.max(1.1, 0.33 * (Rf - holeR)));
+  // when the pin passes the narrow throat (the click) and close behind it. Thin arms
+  // with more interference: the click depends less on the printer's accuracy for
+  // the same strain (see tools/estudo-encaixe).
+  const armW = Math.min(1.5, Math.max(0.9, 0.24 * (Rf - holeR)));
   const reliefW = 0.8;
   const reliefR = holeR + armW;
   if (xMale < xJoggle + 0.3 || tongueR - pinR < 1 || reliefR + reliefW > Rf - 1) {
@@ -224,7 +228,7 @@ export function computeDesign(P) {
     Ri, Ro, RU, Rm,
     alphaU, alphaHub, alphaWall, alphaL, alphaR,
     wallLenL, wallLenR, sideGapL, sideGapR, coverageL, coverageR,
-    Rf, tongueR, pinR, holeR, throat, xJoggle, xMale, armW, reliefW, reliefR,
+    Rf, tongueR, pinR, holeR, throat, interference, xJoggle, xMale, armW, reliefW, reliefR,
     anchorLen, windowWidth, screwBlock,
     cavityW, cavityH, cableArea, fill, maxCable,
     wallTop, lidZ, hubTop,

@@ -3,6 +3,7 @@
 import { resolveParams } from './core/params.js';
 import { solvePose } from './core/path.js';
 import { DEG, fmt } from './core/design.js';
+import { CLICK_FITS } from './core/config.js';
 import { Viewer } from './viewer.js';
 import { zipStore } from './zip.js';
 import { h, ICONS, renderGroups } from './ui.js';
@@ -278,7 +279,7 @@ function renderInfo(res) {
     ['Giro', `${fmt(d.rotationDeg, 0)}° (${signed(d.thetaMin / DEG)} a ${signed(d.thetaMax / DEG)})`],
     ['Giro máximo', `${fmt(d.rotationMaxDeg, 0)}° com este canal`],
     ['Espaço para os fios', `${fmt(d.cavityW)} × ${fmt(d.cavityH)} mm`],
-    ['Encaixe', 'pino impresso no elo, entra com clique'],
+    ['Encaixe', `pino impresso, clique ${(CLICK_FITS[P.clickFit] ?? CLICK_FITS.normal).label.toLowerCase()} (fenda ${fmt(d.interference, 2)} mm mais estreita que o pino)`],
     ['Parafusos', `4 × ${screwName(P.terminalScrewHole)} × 8 mm nas pontas; ${P.baseHoles} × ${screwName(P.baseHoleDiameter)} ≥ ${fmt(Math.ceil(screwBase + 4), 0)} mm na base; ${P.hubHoles} × ${screwName(P.hubHoleDiameter)} no cubo`],
     ['Tamanho', `Ø${fmt(outerD, 0)} × ${fmt(height, 1)} mm`],
     ['Plástico', `${fmt(res.massG, 0)} g (100% de preenchimento)`],
@@ -334,6 +335,7 @@ window.addEventListener('resize', updateInsets);
 // ---------- downloads ----------
 
 const PART_CHOICES = [
+  { value: 'clickTest', label: () => 'Teste do clique (3 elos, imprima primeiro)', generic: 'Teste do clique' },
   { value: 'link', label: (d) => `Elo (imprima ${d.N})`, generic: 'Elo' },
   { value: 'links', label: (d) => `Todos os ${d.N} elos numa mesa`, generic: 'Todos os elos numa mesa' },
   { value: 'fixedTerminal', label: () => 'Ponta fixa (na parede)', generic: 'Ponta fixa (na parede)' },
@@ -353,6 +355,7 @@ const FILE_NAMES = {
   hub: () => 'cubo',
   lid: () => 'tampa',
   assembly: () => 'conjunto-montado',
+  clickTest: () => 'teste-do-clique',
 };
 
 function setDownloads(on) {
@@ -391,14 +394,22 @@ function readme(d, massG) {
     `Corrente: ${d.N} elos de passo ${fmt(d.p)} mm, ${fmt(d.W)} × ${fmt(d.H)} mm. Vão para cabos ${fmt(d.cavityW)} × ${fmt(d.cavityH)} mm.`,
     '',
     'Arquivos STEP (sólidos exatos; abrem no Bambu Studio, Orca, PrusaSlicer, Fusion, Onshape, SolidWorks):',
+    `  ${stepName(d, 'clickTest')}: 3 elos para testar o aperto do clique (1, 2 e 3 pontos = suave, normal, firme).`,
     `  ${stepName(d, 'link')}: um elo, já deitado de lado para imprimir. Imprima ${d.N}.`,
     `  ${stepName(d, 'links')}: os ${d.N} elos numa mesa só.`,
     '  ponta-fixa, ponta-cubo: as duas pontas da corrente, em pé sobre o bloco dos parafusos.',
     '  base, cubo, tampa: em pé, como montam.',
     `  ${stepName(d, 'assembly')}: tudo montado no meio do giro, para colocar no CAD do robô.`,
     '',
-    'Impressão: sem suporte. Use PETG ou PLA, 0,2 mm de camada, 3 perímetros.',
+    'Impressão: sem suporte, peças já viradas para a mesa.',
+    '  Elos: PETG (PLA serve, mas é mais quebradiço), camada de 0,12 a 0,16 mm, 3 perímetros, 20% de preenchimento.',
+    '  A fenda do clique fica na vertical na mesa: com camada grossa (0,2 mm ou mais) ela sai com erro de até 0,2 mm.',
+    '  Base, cubo, tampa e pontas: 0,2 mm de camada serve.',
     'Os elos têm o pino impresso: não precisa de pino de metal nem de filamento.',
+    '',
+    'Antes de tudo, imprima o teste do clique (3 elos com 1, 2 e 3 pontos em cima = suave, normal, firme).',
+    `  Empurre o pino de um elo na boca de cada um. Escolha o que entrou com um clique nítido sem forçar e`,
+    `  que gira solto depois. Ajuste "Aperto do clique" no site para esse valor (agora: ${(CLICK_FITS[P.clickFit] ?? CLICK_FITS.normal).label}) e baixe as peças.`,
     '',
     'Comprar / separar:',
     `  4 parafusos M3 × 8 mm para as pontas (2 na parede, 2 por dentro do cubo)`,

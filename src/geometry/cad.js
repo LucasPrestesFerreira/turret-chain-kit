@@ -114,6 +114,17 @@ export class CAD {
     return this.R.makeCylinder(r, h, base, dir);
   }
 
+  /** Truncated cone about a vertical axis at (cx, cy): radius r0 at z0, r1 at z1. */
+  cone(r0, r1, z0, z1, cx = 0, cy = 0) {
+    const profile = this.R.makePolygon([
+      [cx, cy, z0],
+      [cx + r0, cy, z0],
+      [cx + r1, cy, z1],
+      [cx, cy, z1],
+    ]);
+    return this.R.revolution(profile, [cx, cy, 0], [0, 0, 1]);
+  }
+
   box(x0, y0, z0, x1, y1, z1) {
     return this.R.makeBox([x0, y0, z0], [x1, y1, z1]);
   }

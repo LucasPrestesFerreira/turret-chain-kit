@@ -114,19 +114,25 @@ export function outerPlates(cad, d, outline) {
 /**
  * Male end at pin px: inner plates (wedge in front of the pin up to xEnd plus the
  * round tongue), the two printed pins and the side walls on the inner levels up to
- * xJoggle.
+ * xJoggle. Each pin has a 45° fillet-like cone at its root, inside the gap between
+ * the plates, so it does not break off where it meets the plate.
  */
 export function maleEnd(cad, d, px, xEnd) {
   const L = levels(d);
   const { H } = d;
   const outline = wedgeFront(cad, d, px, xEnd).fuse(cad.circle(d.tongueR, px, 0));
   const walls = wedgeFront(cad, d, px, px + d.xJoggle).intersect(wallStrips(cad, d, px - 1, px + d.xJoggle));
+  const ch = d.c - 0.05; // root cone stays 0.05 mm clear of the other link's plate
+  const zb = L.innerBottom[0];
+  const zt = L.innerTop[1];
   return [
     cad.prism(outline, ...L.innerBottom),
     cad.prism(outline, ...L.innerTop),
     cad.prism(walls, L.innerBottom[0], L.innerTop[1]),
-    cad.cylinder(d.pinR, L.innerBottom[0] + 0.3, [px, 0, 0]),
-    cad.cylinder(d.pinR, H - L.innerTop[1] + 0.3, [px, 0, L.innerTop[1] - 0.3]),
+    cad.cylinder(d.pinR, zb + 0.3, [px, 0, 0]),
+    cad.cylinder(d.pinR, H - zt + 0.3, [px, 0, zt - 0.3]),
+    cad.cone(d.pinR, d.pinR + ch, zb - ch, zb + 0.01, px, 0),
+    cad.cone(d.pinR + ch, d.pinR, zt - 0.01, zt + ch, px, 0),
   ];
 }
 

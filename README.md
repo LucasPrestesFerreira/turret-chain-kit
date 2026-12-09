@@ -53,27 +53,34 @@ Girar o cubo passa corrente de um trecho para o outro.
 | **Cubo** | Anel que gira com a torre, com ressaltos para os parafusos, a janela dos fios e os furos da ponta do cubo | 1 |
 | **Tampa** | Fecha o canal por cima e segura a corrente deitada; usa os mesmos parafusos da base | 1 |
 
-O ZIP traz um STEP de cada peça já virada para a mesa, um STEP com **todos os elos numa
-mesa**, o **conjunto montado** (para colocar no CAD do robô: Onshape, Fusion, SolidWorks), a
+O ZIP traz o **teste do clique**, um STEP de cada peça já virada para a mesa, um STEP com
+**todos os elos numa mesa**, o **conjunto montado** (para colocar no CAD do robô: Onshape, Fusion, SolidWorks), a
 lista de compras e a montagem (`LEIA-ME.txt`) e os parâmetros usados (`parametros.json`).
 Bambu Studio, OrcaSlicer e PrusaSlicer abrem STEP direto.
 
 ### O encaixe com clique
 
-O pino de cada elo entra pela fenda da boca do elo anterior. A fenda é um pouco mais estreita
-que o pino (0,25 mm); em volta do furo, um rasgo em arco solta um anel com dois braços, que
-abrem quando o pino passa e fecham atrás dele. Depois do clique o pino gira folgado no furo
-(0,2 mm de folga no raio). Não há chapa para dobrar nem pino para cortar.
+O pino de cada elo entra pela fenda da boca do elo anterior. A fenda é mais estreita que o
+pino (0,3 a 0,5 mm, conforme o tamanho e o aperto escolhido). Em volta do furo, um rasgo em
+arco solta um anel com dois braços finos, que abrem quando o pino passa e fecham atrás dele.
+Depois do clique o pino gira folgado no furo, com 0,2 mm de folga no raio, e nada fica
+forçado. Não há chapa para dobrar nem pino para cortar.
+
+Esse desenho saiu de um [estudo com elementos finitos](tools/estudo-encaixe/README.md) que
+comparou cinco formas de encaixe. Como cada impressora erra um pouco diferente, o site tem
+o **teste do clique**: 3 elos com aperto suave, normal e firme (1, 2 e 3 pontos em cima).
+Imprima ele primeiro e escolha o aperto em "Aperto do clique".
 
 ## O que você ajusta
 
-Só quatro coisas:
+Só cinco coisas:
 
 - **Diâmetro do cubo**: a peça que gira junto com a torre.
 - **Diâmetro da parede**: a parede fixa no chassi, em volta do cubo.
 - **Quanto a torre gira**: de uma ponta à outra (400° = 200° para cada lado).
 - **Tamanho da corrente**: pequena, média ou grande. Maior cabe mais fio, mas precisa de mais
   espaço entre o cubo e a parede.
+- **Aperto do clique**: suave, normal ou firme. Escolha com o teste do clique.
 
 O resto (espessuras, folgas do pino, aperto do clique, parafusos) usa valores padrão, que ficam em
 [`src/core/config.js`](src/core/config.js).
@@ -99,9 +106,10 @@ O resto (espessuras, folgas do pino, aperto do clique, parafusos) usa valores pa
 
 ### Impressão e montagem
 
-1. Imprima três elos primeiro (PETG é o ideal; PLA serve) e teste o clique e o giro da junta.
-   Se estiver duro demais ou solto demais, ajuste `pinInterference` e `pinClearance` em
-   [`src/core/config.js`](src/core/config.js).
+1. Imprima o **teste do clique** primeiro, em PETG (PLA serve, mas é mais quebradiço; nele
+   prefira o aperto suave). Elos com camada de 0,12 a 0,16 mm, 3 perímetros, sem suporte.
+   Empurre o pino de um elo na boca de cada um dos três e escolha no site o aperto que deu um
+   clique nítido sem forçar e girou solto depois.
 2. Passe os fios por dentro dos elos, como contas num colar, todos virados para o mesmo lado.
 3. Comece pela ponta fixa: empurre o pino do primeiro elo na boca dela até dar o clique, e assim
    por diante. Termine encaixando a ponta do cubo no último elo.
@@ -157,6 +165,7 @@ src/geometry/            uma função por peça (elo, pontas, base, cubo, tampa)
                          com o clique, ajudantes do OpenCascade e a exportação STEP
 tests/                   testes que rodam no navegador
 tools/serve.ps1          servidor local para Windows
+tools/estudo-encaixe/    estudo do clique com elementos finitos (Python)
 ```
 
 Os campos da tela e os valores padrão ficam em [`src/core/config.js`](src/core/config.js).
@@ -178,7 +187,6 @@ Carregadas de CDN em versões fixas:
 
 - Batente mecânico de várias voltas e suporte para o sensor de zero da torre (ímã ou fim de
   curso).
-- Peça de teste do clique (uma boca e uma língua) para calibrar a impressora antes da corrente.
 
 ## Licença
 

@@ -5,7 +5,8 @@ import { resolveParams } from '../core/params.js';
 import { computeDesign } from '../core/design.js';
 import { solvePose } from '../core/path.js';
 import { CAD, meshData } from './cad.js';
-import { buildLink, linkPrintPose } from './link.js';
+import { buildLink, linkPrintPose, markDots } from './link.js';
+import { CLICK_FITS } from '../core/config.js';
 import { buildFixedTerminal, buildHubTerminal, fixedFrame, hubFrame, terminalPrintPose } from './terminals.js';
 import { buildBase } from './base.js';
 import { buildHub } from './hub.js';
@@ -130,6 +131,27 @@ export function assemblyItems(R, design, shapes) {
   return items;
 }
 
+/**
+ * Click test: three links whose keyholes are soft, normal and firm (1, 2 and 3 dots
+ * on top), side by side in print orientation. Push the pin of one into the mouth
+ * of each and pick the fit that snapped best.
+ */
+export function clickTestItems(R, design) {
+  const cad = new CAD(R);
+  const items = [];
+  let x = 0;
+  Object.entries(CLICK_FITS).forEach(([key, fit], i) => {
+    const interference = fit.share * design.pinR;
+    const d = { ...design, interference, throat: 2 * design.pinR - interference };
+    const link = cad.subtract(buildLink(cad, d), markDots(cad, d, i + 1));
+    const shape = lift(linkPrintPose(link, d));
+    const [min, max] = shape.boundingBox.bounds;
+    items.push({ shape: shape.translate([x - min[0], 0, 0]), name: `teste-${fit.label.toLowerCase()}-${i + 1}-ponto${i ? 's' : ''}`, color: PART_COLORS.link, key });
+    x += max[0] - min[0] + 4;
+  });
+  return items;
+}
+
 export const STEP_NAMES = {
   link: 'elo',
   links: 'elos-mesa',
@@ -139,12 +161,14 @@ export const STEP_NAMES = {
   hub: 'cubo',
   lid: 'tampa',
   assembly: 'montagem',
+  clickTest: 'teste-do-clique',
 };
 
 /** STEP file (bytes) for one download choice. */
 export async function exportStep(R, design, shapes, which) {
   let items;
   if (which === 'assembly') items = assemblyItems(R, design, shapes);
+  else if (which === 'clickTest') items = clickTestItems(R, design);
   else if (which === 'links') items = [{ shape: linksPlate(R, design, shapes), name: STEP_NAMES.links, color: PART_COLORS.link }];
   else items = [{ shape: printShape(R, design, shapes, which), name: STEP_NAMES[which], color: PART_COLORS[which] }];
   const blob = R.exportSTEP(items, { unit: 'MM' });
