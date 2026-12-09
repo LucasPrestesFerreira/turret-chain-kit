@@ -34,27 +34,16 @@
         <img src="assets/icon.svg" alt="" width="26" height="26" />
         <span>Turret Chain Kit</span>
       </div>
-      <div id="mode-switch" class="mode-switch" role="radiogroup" aria-label="Modo"></div>
     </header>
 
     <main class="layout">
       <aside class="sidebar" aria-label="Configurações">
-        <section class="panel intro">
-          <div class="panel-head">
-            <p class="summary">
-              Corrente que leva os cabos do chassi para a torre girando nos dois sentidos. Ajuste o canal, veja a
-              corrente andar e baixe as peças para imprimir.
-            </p>
-            <button id="reset" type="button" class="link">Restaurar</button>
-          </div>
-        </section>
+        <div class="intro">
+          <p class="summary">Meça a sua torre, veja a corrente girar e baixe as peças para imprimir.</p>
+          <button id="reset" type="button" class="link">Restaurar</button>
+        </div>
 
         <div id="groups" class="groups"></div>
-
-        <details class="panel kit" open>
-          <summary>Cabos <span class="hint">o que passa pela corrente</span></summary>
-          <div id="cables" class="cables"></div>
-        </details>
 
         <footer class="credits">
           Tudo roda no seu navegador; nada é enviado a servidor.

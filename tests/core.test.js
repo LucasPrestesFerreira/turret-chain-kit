@@ -1,44 +1,44 @@
 import { test, assert, near } from './harness.js';
-import { FIELDS, DEFAULTS, DEFAULT_CABLES } from '../src/core/config.js';
+import { FIELDS, DEFAULTS, CHAIN_SIZES } from '../src/core/config.js';
 import { resolveParams } from '../src/core/params.js';
 import { computeDesign, DEG } from '../src/core/design.js';
 import { solvePose } from '../src/core/path.js';
 import { meshToBinarySTL, meshesToBinarySTL } from '../src/stl.js';
 import { crc32, zipStore } from '../src/zip.js';
 
-const design = (mode, values = {}, cables = DEFAULT_CABLES) => computeDesign(resolveParams(mode, values, cables));
+const design = (values = {}, cables) => computeDesign(resolveParams(values, cables));
 const errors = (d) => d.issues.filter((i) => i.level === 'error').map((i) => i.code);
 
-test('parâmetros: padrão completo nos dois modos', () => {
-  for (const mode of ['iniciante', 'pro']) {
-    const p = resolveParams(mode, {});
-    for (const f of FIELDS) assert(p[f.key] === DEFAULTS[f.key], `${mode}: ${f.key}`);
-    assert(p.cables.length === DEFAULT_CABLES.length);
+test('parâmetros: padrão completo', () => {
+  const p = resolveParams({});
+  for (const key of Object.keys(DEFAULTS)) assert(p[key] === DEFAULTS[key], key);
+  assert(Array.isArray(p.cables) && p.cables.length === 0);
+});
+
+test('parâmetros: o que aparece na tela é limitado e arredondado ao passo', () => {
+  const p = resolveParams({ hubDiameter: 1000, wallDiameter: 123.4, rotationDeg: -5, chainSize: 'enorme' });
+  assert(p.hubDiameter === 200, `cubo ${p.hubDiameter}`);
+  assert(p.wallDiameter === 123, `parede ${p.wallDiameter}`);
+  assert(p.rotationDeg === 90, `giro ${p.rotationDeg}`);
+  assert(p.chainSize === 'medium', 'tamanho inválido volta ao padrão');
+  for (const f of FIELDS) assert(p[f.key] !== undefined, f.key);
+});
+
+test('parâmetros: o tamanho da corrente define largura, altura e passo', () => {
+  for (const [key, size] of Object.entries(CHAIN_SIZES)) {
+    const p = resolveParams({ chainSize: key });
+    assert(p.chainWidth === size.chainWidth && p.chainHeight === size.chainHeight && p.pitch === size.pitch, key);
   }
 });
 
-test('parâmetros: fora da faixa é limitado e arredondado ao passo', () => {
-  const p = resolveParams('pro', { hubDiameter: 1000, chainWidth: 12.345, rotationDeg: -5 });
-  assert(p.hubDiameter === 300, `hub ${p.hubDiameter}`);
-  near(p.chainWidth, 12.3, 1e-9, 'largura');
-  assert(p.rotationDeg === 30);
-});
-
-test('parâmetros: no Iniciante, campos Pro ficam no padrão e opções pegam a mais próxima', () => {
-  const p = resolveParams('iniciante', { plateThickness: 3, pinDiameter: 1.9, baseHoleDiameter: 4 });
-  assert(p.plateThickness === DEFAULTS.plateThickness, 'campo Pro escondido');
-  assert(p.pinDiameter === 2, `pino ${p.pinDiameter}`);
-  assert(p.baseHoleDiameter === 4.3, `furo ${p.baseHoleDiameter}`);
-});
-
 test('parâmetros: lista de cabos é limpa', () => {
-  const p = resolveParams('pro', {}, [{ label: 'x', qty: 2.6, d: 99 }, { qty: -1 }, null]);
-  assert(p.cables[0].qty === 3 && p.cables[0].d === 30);
+  const p = resolveParams({}, [{ label: 'x', qty: 2.6, d: 99 }, { qty: -1 }, null]);
+  assert(p.cables[0].qty === 3);
   assert(p.cables[1].qty === 0 && p.cables[1].d === 0.5);
 });
 
 test('projeto padrão: sem erros, elos ímpares e giro pedido', () => {
-  const d = design('iniciante');
+  const d = design();
   assert(!errors(d).length, `erros: ${errors(d)}`);
   assert(d.N % 2 === 1 && d.nA + d.nB === d.N && d.nA === d.nB + 1);
   assert(d.rotationDeg >= DEFAULTS.rotationDeg - 0.5, `giro ${d.rotationDeg}`);
@@ -47,14 +47,14 @@ test('projeto padrão: sem erros, elos ímpares e giro pedido', () => {
 });
 
 test('batentes cobrem a curva em U e o cubo, e nenhuma junta passa deles', () => {
-  const d = design('pro');
+  const d = design();
   assert(d.alphaL > d.alphaU && d.alphaR > d.alphaHub);
   assert(d.maxJointL <= d.alphaL + 0.5 * DEG, `esquerda ${d.maxJointL / DEG}`);
   assert(d.maxJointR <= d.alphaR + 0.5 * DEG, `direita ${d.maxJointR / DEG}`);
 });
 
 test('posição da corrente fecha em todo o giro', () => {
-  const d = design('pro');
+  const d = design();
   const g = d.geom;
   for (let i = 0; i <= 12; i++) {
     const theta = d.thetaMin + ((d.thetaMax - d.thetaMin) * i) / 12;
@@ -78,15 +78,15 @@ test('posição da corrente fecha em todo o giro', () => {
 });
 
 test('giro maior que o possível avisa e usa o máximo', () => {
-  const d = design('pro', { rotationDeg: 720 });
+  const d = design({ rotationDeg: 720 });
   assert(!errors(d).length);
   assert(d.issues.some((i) => i.code === 'rotation'));
   near(d.rotationDeg, d.rotationMaxDeg, 1, 'usa o máximo');
 });
 
 test('canal estreito e cabo grosso dão erro', () => {
-  assert(errors(design('pro', { hubDiameter: 120, wallDiameter: 150 })).includes('channel'));
-  assert(errors(design('pro', {}, [{ label: 'grosso', qty: 1, d: 12 }])).includes('cable-fit'));
+  assert(errors(design({ hubDiameter: 120, wallDiameter: 150 })).includes('channel'));
+  assert(errors(design({}, [{ label: 'grosso', qty: 1, d: 12 }])).includes('cable-fit'));
 });
 
 test('outras medidas também fecham', () => {
@@ -96,9 +96,16 @@ test('outras medidas também fecham', () => {
     { rotationDeg: 120, fixedExitDeg: -90 },
   ];
   for (const values of cases) {
-    const d = design('pro', values);
+    const d = design(values);
     assert(!errors(d).length, `${JSON.stringify(values)}: ${errors(d)}`);
     assert(d.rotationDeg >= Math.min(values.rotationDeg ?? 400, d.rotationMaxDeg) - 0.5, `${JSON.stringify(values)}: giro ${d.rotationDeg}`);
+  }
+});
+
+test('os três tamanhos de corrente funcionam com as medidas padrão', () => {
+  for (const chainSize of Object.keys(CHAIN_SIZES)) {
+    const d = design({ chainSize });
+    assert(!errors(d).length, `${chainSize}: ${errors(d)}`);
   }
 });
 

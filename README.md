@@ -51,16 +51,18 @@ A corrente sempre tem um número **ímpar** de elos: começa e termina num elo A
 O ZIP traz cada peça já virada para a mesa, um STL com **todos os elos numa mesa**, a lista
 de compras e a montagem (`LEIA-ME.txt`) e os parâmetros usados (`parametros.json`).
 
-## Modos
+## O que você ajusta
 
-- **Iniciante**: só as medidas que mudam o projeto (cubo, parede, giro, saída, largura,
-  altura e passo da corrente) e escolhas prontas para pino, parafuso e bico. O resto fica no
-  padrão.
-- **Pro**: todos os parâmetros em faixas: espessuras, folgas, círculo de furos do cubo,
-  ângulos dos furos, folga dos batentes, densidade do material.
+Só quatro coisas:
 
-A lista de **cabos** (quantidade e diâmetro externo) vale para os dois modos: o programa
-confere se cabem no vão da corrente e quanto do vão ocupam.
+- **Diâmetro do cubo**: a peça que gira junto com a torre.
+- **Diâmetro da parede**: a parede fixa no chassi, em volta do cubo.
+- **Quanto a torre gira**: de uma ponta à outra (400° = 200° para cada lado).
+- **Tamanho da corrente**: pequena, média ou grande. Maior cabe mais fio, mas precisa de mais
+  espaço entre o cubo e a parede.
+
+O resto (espessuras, folgas, pinos, parafusos) usa valores padrão, que ficam em
+[`src/core/config.js`](src/core/config.js).
 
 ## Regras que o gerador segue
 
@@ -77,8 +79,7 @@ confere se cabem no vão da corrente e quanto do vão ocupam.
 - Os testes conferem, para várias medidas, que a corrente fecha em todo o giro, que nenhum
   elo encosta na base, no cubo ou em outro elo, que as juntas só travam depois do ângulo
   calculado e que os elos não têm balanço além de 45°.
-- Quando algo não cabe (canal estreito, passo grande para o U, cabo grosso), o painel explica
-  o que mudar e as peças não são geradas.
+- Quando algo não cabe, o painel explica o que mudar e as peças não são geradas.
 
 ### Impressão e montagem
 
@@ -131,7 +132,7 @@ src/ui.js                painéis gerados a partir das definições de campo
 src/viewer.js            prévia 3D (three.js)
 src/worker.js            geração fora da thread principal
 src/stl.js, src/zip.js   escrita de STL binário e do ZIP
-src/core/config.js       campos, faixas por modo e valores padrão
+src/core/config.js       campos da tela, tamanhos de corrente e valores padrão
 src/core/design.js       raios, ângulos dos batentes, número de elos, faixa de giro, avisos
 src/core/path.js         posição de cada elo para um ângulo da torre
 src/geometry/            uma função por peça + wrapper do manifold-3d
@@ -139,8 +140,8 @@ tests/                   testes que rodam no navegador
 tools/serve.ps1          servidor local para Windows
 ```
 
-As faixas de cada campo e o que aparece em cada modo ficam em
-[`src/core/config.js`](src/core/config.js). A interface é montada a partir dali.
+Os campos da tela e os valores padrão ficam em [`src/core/config.js`](src/core/config.js).
+A interface é montada a partir dali.
 
 ## Dependências
 

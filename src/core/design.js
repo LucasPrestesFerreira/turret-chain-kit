@@ -101,10 +101,10 @@ export function computeDesign(P) {
       'error',
       'channel',
       `O canal (${fmt(RWall - rHub)} mm entre cubo e parede) é estreito demais para uma corrente de ${fmt(W)} mm. ` +
-        'Aumente o diâmetro da parede, diminua o do cubo ou use uma corrente mais estreita: o canal precisa ter pelo menos 3× a largura da corrente.',
+        'Aumente o diâmetro da parede, diminua o do cubo ou escolha uma corrente menor: o espaço entre os dois precisa ter pelo menos 3× a largura da corrente.',
     );
   } else if (RU < W) {
-    issue('warn', 'channel-tight', `A curva em U (raio ${fmt(RU)} mm) ficou apertada. O ideal é o canal ter pelo menos 3× a largura da corrente.`);
+    issue('warn', 'channel-tight', `A curva da corrente ficou apertada. O ideal é o espaço entre cubo e parede ter pelo menos 3× a largura da corrente (${fmt(3 * W)} mm).`);
   }
 
   // Bend per joint needed in the U, around the hub and along the wall.
@@ -114,12 +114,12 @@ export function computeDesign(P) {
   const alphaWall = 2 * Math.asin(Math.min(1, p / (2 * Ro)));
   // With a channel that is too narrow, the messages below are only consequences of it.
   if (channelOk && (!Number.isFinite(alphaU) || p > 1.9 * RU)) {
-    issue('error', 'pitch-u', `O passo (${fmt(p)} mm) é grande demais para a curva em U (raio ${fmt(RU)} mm). Diminua o passo ou aumente o canal.`);
+    issue('error', 'pitch-u', `Os elos são compridos demais para a curva da corrente. Escolha uma corrente menor ou aumente a parede.`);
   }
   const alphaL = (Number.isFinite(alphaU) ? alphaU : Math.PI / 2) + margin;
   const alphaR = alphaHub + margin;
   const bendOk = channelOk && !issues.some((i) => i.code === 'pitch-u');
-  if (bendOk && alphaL > 80 * DEG) issue('error', 'angle', `Cada junta precisaria dobrar ${fmt(alphaL / DEG, 0)}°. Diminua o passo ou aumente o canal.`);
+  if (bendOk && alphaL > 80 * DEG) issue('error', 'angle', `Cada junta precisaria dobrar ${fmt(alphaL / DEG, 0)}°. Escolha uma corrente menor ou aumente a parede.`);
 
   // The side walls stop short of each pin by the miter that makes the stop.
   const eL = Math.tan(alphaL / 2);
@@ -136,20 +136,20 @@ export function computeDesign(P) {
     issue(
       'error',
       'wall-short',
-      `A lateral de dentro da curva ficaria com ${fmt(Math.max(0, wallLenL))} mm. Aumente o passo, diminua a largura da corrente ou aumente o canal.`,
+      `As laterais dos elos ficariam curtas demais. Escolha uma corrente menor ou aumente a parede.`,
     );
   } else if (coverageL < 0.4) {
     issue(
       'warn',
       'coverage',
-      `Nas retas, a lateral tem vãos de ${fmt(sideGapL)} mm entre os elos. Cabo solto e fino pode escapar: use capa trançada nos cabos ou aumente o canal.`,
+      `Ficam vãos de ${fmt(sideGapL)} mm entre as laterais dos elos. Fio solto e fino pode escapar: use capa trançada nos fios ou aumente a parede.`,
     );
   }
 
   const holeD = P.pinDiameter + P.pinClearance;
   const tongueR = Math.max(holeD / 2 + 0.4, Math.min(W / 2 - tw - 0.6, (p - 1) / 2));
   if (tongueR - holeD / 2 < 0.9) {
-    issue('warn', 'tongue', 'Sobra pouco material em volta do pino. Aumente o passo ou a largura da corrente, ou use um pino mais fino.');
+    issue('warn', 'tongue', 'Sobra pouco plástico em volta do pino. Escolha outro tamanho de corrente.');
   }
   const csinkDepth = Math.min(0.6, t / 2.5);
   const csinkD = holeD + 2 * csinkDepth;
@@ -161,7 +161,7 @@ export function computeDesign(P) {
   const maxCable = active.reduce((m, cb) => Math.max(m, cb.d), 0);
   const fill = cavityW > 0 && cavityH > 0 ? cableArea / (cavityW * cavityH) : Infinity;
   if (cavityW <= 1 || cavityH <= 1) {
-    issue('error', 'cavity', 'Não sobra vão para os cabos. Aumente a largura ou a altura da corrente.');
+    issue('error', 'cavity', 'Não sobra espaço para os fios. Escolha uma corrente maior.');
   } else if (maxCable > Math.min(cavityW, cavityH) - 0.3) {
     issue('error', 'cable-fit', `O cabo de ${fmt(maxCable)} mm não passa no vão de ${fmt(cavityW)} × ${fmt(cavityH)} mm.`);
   } else if (fill > 0.6) {
@@ -279,11 +279,11 @@ export function computeDesign(P) {
         'warn',
         'rotation',
         `Com essas medidas o giro máximo é ${fmt(rotationDeg, 0)}° (você pediu ${fmt(P.rotationDeg, 0)}°). ` +
-          'Para girar mais, aumente o cubo mantendo o canal.',
+          'Para girar mais, aumente o cubo e a parede juntos.',
       );
     }
     if (maxJointL > alphaL + 0.5 * DEG || maxJointR > alphaR + 0.5 * DEG) {
-      issue('warn', 'joint', 'Em algum ponto do giro uma junta passa do batente. Aumente a folga dos batentes.');
+      issue('warn', 'joint', 'Em algum ponto do giro uma junta passa do batente. Escolha outro tamanho de corrente.');
     }
   } else if (geomOk) {
     issue('error', 'solver', 'Não consegui encaixar a corrente no canal com essas medidas.');

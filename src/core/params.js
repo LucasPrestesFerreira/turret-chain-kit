@@ -1,44 +1,42 @@
 // Turns what the user picked (possibly stale or out of range) into the complete,
-// valid parameter set for a mode.
+// valid parameter set the generator uses.
 
-import { FIELDS, CABLE_LIMITS, DEFAULT_CABLES, fieldMode } from './config.js';
+import { FIELDS, SETTINGS, CHAIN_SIZES, DEFAULTS } from './config.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
 /** Snaps v to the nearest step of a range that starts at min. */
 function snap(v, min, step) {
-  const n = Math.round((v - min) / step);
-  return Number((min + n * step).toFixed(6));
+  return Number((min + Math.round((v - min) / step) * step).toFixed(6));
 }
 
-/** Value of one field in a mode, from the user's value or the default. */
-export function resolveField(field, mode, value) {
-  const m = fieldMode(field, mode);
-  if (m.kind === 'fixed') return m.value;
-  const v = typeof value === 'number' && Number.isFinite(value) ? value : field.default;
-  if (m.kind === 'options') {
-    if (m.options.some((x) => x.value === v)) return v;
-    // nearest option, so switching mode keeps the closest choice
-    return m.options.reduce((best, x) => (Math.abs(x.value - v) < Math.abs(best.value - v) ? x : best)).value;
+/** Value of one field shown on the page, from the user's value or the default. */
+export function resolveField(field, value) {
+  if (field.kind === 'options') return field.options.some((o) => o.value === value) ? value : field.default;
+  const v = isNum(value) ? value : field.default;
+  return clamp(snap(v, field.min, field.step), field.min, field.max);
+}
+
+/**
+ * Complete parameter set. `values` holds what the page shows; any other key of
+ * SETTINGS may be given too (the tests use that) and is kept within its limits.
+ */
+export function resolveParams(values = {}, cables = []) {
+  const params = { ...DEFAULTS };
+  for (const f of FIELDS) params[f.key] = resolveField(f, values[f.key]);
+  const size = CHAIN_SIZES[params.chainSize];
+  params.chainWidth = size.chainWidth;
+  params.chainHeight = size.chainHeight;
+  params.pitch = size.pitch;
+  for (const [key, [, min, max]] of Object.entries(SETTINGS)) {
+    if (FIELDS.some((f) => f.key === key)) continue;
+    if (isNum(values[key])) params[key] = clamp(values[key], min, max);
   }
-  return clamp(snap(v, m.min, m.step), m.min, m.max);
-}
-
-export function resolveCables(cables) {
-  const list = Array.isArray(cables) ? cables : DEFAULT_CABLES;
-  return list.slice(0, CABLE_LIMITS.rows).map((c) => ({
-    label: String(c?.label ?? '').slice(0, 40),
-    qty: clamp(Math.round(Number(c?.qty) || 0), ...CABLE_LIMITS.qty),
-    d: clamp(Number(c?.d) || CABLE_LIMITS.d[0], ...CABLE_LIMITS.d),
-  }));
-}
-
-/** Complete parameter set: every field key plus `cables`. */
-export function resolveParams(mode, values = {}, cables) {
-  const params = {};
-  for (const f of FIELDS) params[f.key] = resolveField(f, mode, values[f.key]);
   params.baseHoles = Math.round(params.baseHoles);
   params.hubHoles = Math.round(params.hubHoles);
-  params.cables = resolveCables(cables);
+  params.cables = Array.isArray(cables)
+    ? cables.map((c) => ({ label: String(c?.label ?? ''), qty: Math.max(0, Math.round(Number(c?.qty) || 0)), d: Math.max(0.5, Number(c?.d) || 0.5) }))
+    : [];
   return params;
 }

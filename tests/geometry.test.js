@@ -1,6 +1,5 @@
 import { test, assert, near } from './harness.js';
 import { loadManifold } from '../src/deps.js';
-import { DEFAULT_CABLES } from '../src/core/config.js';
 import { DEG } from '../src/core/design.js';
 import { solvePose } from '../src/core/path.js';
 import { generateParts, PART_ORDER, printOffsetZ } from '../src/geometry/build.js';
@@ -13,7 +12,7 @@ async function withParts(values, check) {
   let ran = false;
   const res = generateParts(
     wasm,
-    { mode: 'pro', values, cables: DEFAULT_CABLES },
+    { values },
     {
       inspect(solids, design, k) {
         ran = true;

@@ -1,6 +1,5 @@
 // App wiring: state, panels, generation worker, viewer, turret animation and downloads.
 
-import { MODES, MODE_LABELS, DEFAULT_CABLES } from './core/config.js';
 import { resolveParams } from './core/params.js';
 import { solvePose } from './core/path.js';
 import { DEG, fmt } from './core/design.js';
@@ -8,20 +7,17 @@ import { printOffsetZ, solidMass } from './geometry/build.js';
 import { Viewer } from './viewer.js';
 import { meshesToBinarySTL } from './stl.js';
 import { zipStore } from './zip.js';
-import { h, ICONS, renderGroups, renderCables } from './ui.js';
+import { h, ICONS, renderGroups } from './ui.js';
 
-const STORAGE_KEY = 'turret-chain-kit:v1';
+const STORAGE_KEY = 'turret-chain-kit:v2';
 const $ = (id) => document.getElementById(id);
 
 function defaultState() {
   return {
-    version: 1,
-    mode: 'iniciante',
+    version: 2,
     values: {},
-    cables: structuredClone(DEFAULT_CABLES),
     theta: 0,
     part: 'linkA',
-    open: {},
     show: { lid: false, base: true, hub: true, chain: true },
   };
 }
@@ -30,15 +26,12 @@ function loadState() {
   const base = defaultState();
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (!saved || saved.version !== 1) return base;
+    if (!saved || saved.version !== 2) return base;
     return {
       ...base,
       ...saved,
       values: { ...saved.values },
-      cables: Array.isArray(saved.cables) ? saved.cables : base.cables,
-      open: { ...saved.open },
       show: { ...base.show, ...saved.show },
-      mode: MODES.includes(saved.mode) ? saved.mode : base.mode,
     };
   } catch {
     return base;
@@ -56,34 +49,11 @@ const save = () => {
 
 // ---------- rendering ----------
 
-function renderModeSwitch() {
-  $('mode-switch').replaceChildren(
-    ...MODES.map((m) =>
-      h(
-        'button',
-        { type: 'button', role: 'radio', 'aria-checked': String(state.mode === m), onclick: () => setMode(m) },
-        MODE_LABELS[m],
-      ),
-    ),
-  );
-}
-
-const currentParams = () => resolveParams(state.mode, state.values, state.cables);
+const currentParams = () => resolveParams(state.values);
 
 function render() {
   const focusId = document.activeElement?.id;
-  renderModeSwitch();
-  renderGroups($('groups'), {
-    mode: state.mode,
-    params: currentParams(),
-    open: state.open,
-    onValue: setValue,
-    onToggle: (id, open) => {
-      state.open[id] = open;
-      save();
-    },
-  });
-  renderCables($('cables'), { cables: state.cables, onCables: setCables });
+  renderGroups($('groups'), { params: currentParams(), onValue: setValue });
   for (const key of Object.keys(state.show)) {
     const el = $(`show-${key}`);
     if (el) el.checked = state.show[key];
@@ -93,13 +63,6 @@ function render() {
 
 // ---------- state changes ----------
 
-function setMode(mode) {
-  state.mode = mode;
-  save();
-  render();
-  schedule();
-}
-
 function setValue(key, value, commit) {
   state.values[key] = value;
   save();
@@ -107,16 +70,8 @@ function setValue(key, value, commit) {
   if (commit) render();
 }
 
-function setCables(cables, commit) {
-  state.cables = cables;
-  save();
-  schedule();
-  if (commit) render();
-}
-
 function resetAll() {
   state.values = {};
-  state.cables = structuredClone(DEFAULT_CABLES);
   state.theta = 0;
   refitNext = true;
   save();
@@ -154,7 +109,7 @@ function generate() {
   inFlight = true;
   dirty = false;
   setStatus('Gerando…', 'busy');
-  worker.postMessage({ id: ++requestId, request: { mode: state.mode, values: state.values, cables: state.cables } });
+  worker.postMessage({ id: ++requestId, request: { values: state.values } });
 }
 
 worker.onmessage = ({ data }) => {
@@ -300,12 +255,9 @@ function renderInfo(res) {
     ['Elos', `${d.N} (${d.nA} A + ${d.nB} B)`],
     ['Giro', `${fmt(d.rotationDeg, 0)}° (${signed(d.thetaMin / DEG)} a ${signed(d.thetaMax / DEG)})`],
     ['Giro máximo', `${fmt(d.rotationMaxDeg, 0)}° com este canal`],
-    ['Curva em U', `raio ${fmt(d.RU)} mm`],
-    ['Batentes', `${fmt(d.alphaL / DEG, 1)}° (curva em U) e ${fmt(d.alphaR / DEG, 1)}° (cubo)`],
-    ['Vão para cabos', `${fmt(d.cavityW)} × ${fmt(d.cavityH)} mm (${fmt(d.fill * 100, 0)}% ocupado)`],
+    ['Espaço para os fios', `${fmt(d.cavityW)} × ${fmt(d.cavityH)} mm`],
     ['Pinos', `${d.pins.count} × ${pinName}: ${d.pins.count - 1} com ${fmt(d.pins.linkLength)} mm e 1 com ${fmt(d.pins.fixedLength)} mm`],
     ['Parafusos', `${P.baseHoles} × ${screwName(P.baseHoleDiameter)} ≥ ${fmt(Math.ceil(screwBase + 4), 0)} mm na base; ${P.hubHoles} × ${screwName(P.hubHoleDiameter)} no cubo`],
-    ['Furo livre do cubo', `Ø${fmt(d.hubFreeD, 0)} mm`],
     ['Tamanho', `Ø${fmt(outerD, 0)} × ${fmt(height, 1)} mm`],
     ['Plástico', `${fmt(solidMass(d, parts), 0)} g (100% de preenchimento)`],
   ];
@@ -480,7 +432,7 @@ $('download-zip').addEventListener('click', () => {
   });
   const d = lastResult.design;
   files.push({ name: 'LEIA-ME.txt', data: readme(d, lastResult.parts) });
-  files.push({ name: 'parametros.json', data: JSON.stringify({ mode: state.mode, params: d.params }, null, 2) });
+  files.push({ name: 'parametros.json', data: JSON.stringify({ values: state.values, params: d.params }, null, 2) });
   saveBlob(new Blob([zipStore(files)], { type: 'application/zip' }), `turret-chain-${tag(d)}.zip`);
 });
 

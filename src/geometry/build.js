@@ -58,11 +58,11 @@ function dropEmptyShells(k, m) {
 }
 
 /**
- * request: { mode, values, cables }
+ * request: { values, cables }
  * options.inspect(solids, design) runs before the WASM memory is freed (used by tests).
  */
 export function generateParts(wasm, request, options = {}) {
-  const params = resolveParams(request.mode, request.values, request.cables);
+  const params = resolveParams(request.values, request.cables);
   const design = computeDesign(params);
   const blocking = design.issues.filter((i) => i.level === 'error' && BLOCKING.has(i.code));
   if (blocking.length) return { design, parts: null };

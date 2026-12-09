@@ -83,31 +83,6 @@ select {
   letter-spacing: 0.2px;
 }
 
-.mode-switch {
-  margin-left: auto;
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  background: var(--panel-2);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-}
-
-.mode-switch button {
-  border: 0;
-  background: transparent;
-  padding: 6px 16px;
-  border-radius: 999px;
-  color: var(--muted);
-  cursor: pointer;
-  font-weight: 550;
-}
-
-.mode-switch button[aria-checked='true'] {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
 /* ---------- layout ---------- */
 
 .layout {
@@ -267,19 +242,6 @@ input[type='range'] {
 }
 
 /* ---------- kit panel ---------- */
-
-.kit summary {
-  cursor: pointer;
-  font-weight: 620;
-  list-style-position: outside;
-}
-
-.kit .hint {
-  color: var(--faint);
-  font-weight: 400;
-  font-size: 12.5px;
-  margin-left: 4px;
-}
 
 .note {
   margin: 0;
@@ -497,15 +459,10 @@ input[type='range'] {
   gap: 12px;
 }
 
-.group > summary {
-  cursor: pointer;
-  font-weight: 620;
-  list-style-position: outside;
-}
-
-.group > .summary {
-  margin: 6px 0 2px;
-  font-size: 12.5px;
+.group h2 {
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: 650;
 }
 
 .help {
@@ -514,75 +471,15 @@ input[type='range'] {
   font-size: 12px;
 }
 
+.intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 2px 2px 0;
+}
+
 .intro .summary {
-  font-size: 12.5px;
-}
-
-/* ---------- cables ---------- */
-
-.cables {
-  display: grid;
-  gap: 6px;
-  padding-top: 10px;
-}
-
-.cable-head,
-.cable-row {
-  display: grid;
-  grid-template-columns: 1fr 52px 10px 60px 22px 26px;
-  gap: 6px;
-  align-items: center;
-}
-
-.cable-head {
-  color: var(--faint);
-  font-size: 11.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.cable-head span:nth-child(2) {
-  grid-column: 2 / 4;
-}
-
-.cable-head span:nth-child(3) {
-  grid-column: 4 / 6;
-}
-
-.text {
-  width: 100%;
-  min-width: 0;
-  background: var(--bg);
-  border: 1px solid var(--line-2);
-  border-radius: 7px;
-  padding: 5px 8px;
-}
-
-.icon-btn {
-  display: inline-grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--faint);
-  cursor: pointer;
-}
-
-.icon-btn:hover {
-  color: var(--red);
-  border-color: var(--line-2);
-}
-
-.cables .link {
-  justify-self: start;
-  margin-top: 2px;
-}
-
-.link:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+  font-size: 13px;
 }
 
 /* ---------- warnings by level ---------- */
