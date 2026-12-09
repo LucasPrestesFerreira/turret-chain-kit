@@ -405,6 +405,7 @@ function readme(d, massG) {
     '  Elos: PETG (PLA serve, mas é mais quebradiço), camada de 0,12 a 0,16 mm, 3 perímetros, 20% de preenchimento.',
     '  A fenda do clique fica na vertical na mesa: com camada grossa (0,2 mm ou mais) ela sai com erro de até 0,2 mm.',
     '  Base, cubo, tampa e pontas: 0,2 mm de camada serve.',
+    '  Ligue a compensação de "pé de elefante" do fatiador (0,1 a 0,15 mm): as juntas têm só 0,3 mm de folga.',
     'Os elos têm o pino impresso: não precisa de pino de metal nem de filamento.',
     '',
     'Antes de tudo, imprima o teste do clique (3 elos com 1, 2 e 3 pontos em cima = suave, normal, firme).',

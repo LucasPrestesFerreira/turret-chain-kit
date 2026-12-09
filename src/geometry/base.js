@@ -1,7 +1,26 @@
 // Fixed base: floor + outer wall + mounting lugs, with the cable notch and the two
 // screw holes for the fixed terminal. Floor top at z = 0; the turret axis is Z.
 
-import { terminalLayout, radialHole } from './terminals.js';
+import { terminalLayout, radialHole, roundWindow } from './terminals.js';
+import { filletEdges, chamferEdges, isVertical, inPlaneZ, edgePoints } from './cad.js';
+
+/**
+ * Rounds the inside corners where the mounting lugs meet the outer wall (the bolts
+ * clamp there) and chamfers the bottom outer edge against elephant's foot.
+ */
+export function roundLugs(shape, d, zBottom) {
+  const outerR = d.RWall + d.params.outerWallThickness;
+  const lugsDone = filletEdges(shape, (e) => {
+    if (!isVertical(e)) return 0;
+    const { m } = edgePoints(e);
+    return Math.abs(Math.hypot(m.x, m.y) - outerR) < 0.01 && edgePoints(e).a.z < zBottom + 0.01 ? 1.5 : 0;
+  });
+  return chamferEdges(lugsDone, (e) => {
+    if (!inPlaneZ(e, zBottom)) return 0;
+    const { m } = edgePoints(e);
+    return Math.hypot(m.x, m.y) > outerR - 0.01 ? 0.4 : 0;
+  });
+}
 
 /** Centres of the mounting holes shared by the base and the lid. */
 export function baseHoleCenters(d) {
@@ -37,6 +56,8 @@ export function buildBase(cad, d) {
   const screwR = P.terminalScrewHole / 2;
   const screws = lay.screws.map((s) => radialHole(cad, [0, 0], fixedAngle(d, s), d.RWall - 1, P.outerWallThickness + 2, screwR, d.H / 2));
   const mounts = holes.map(([x, y]) => cad.cylinder(P.baseHoleDiameter / 2, tf + d.wallTop + 2, [x, y, -tf - 1]));
-  return cad.subtract(body, [notch, ...screws, ...mounts]);
+  let base = cad.subtract(body, [notch, ...screws, ...mounts]);
+  base = roundWindow(base, [0, 0], [fixedAngle(d, lay.window[1]), fixedAngle(d, lay.window[0])], d.RWall, outerR);
+  return roundLugs(base, d, -tf);
 }
 

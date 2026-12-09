@@ -2,7 +2,8 @@
 // window and the two screw holes for the hub terminal. Shown at turret angle 0; the
 // viewer turns it about Z.
 
-import { terminalLayout, radialHole } from './terminals.js';
+import { terminalLayout, radialHole, roundWindow } from './terminals.js';
+import { filletEdges, chamferEdges, inPlaneZ, edgePoints } from './cad.js';
 
 export function hubHoleCenters(d) {
   const P = d.params;
@@ -45,6 +46,11 @@ export function buildHub(cad, d) {
   const window = cad.sector(0, 0, rIn - 1, d.rHub + 1, hubAngle(d, lay.window[1]), hubAngle(d, lay.window[0])).prism(d.t, d.H - d.t);
   const screwR = P.terminalScrewHole / 2;
   const screws = lay.screws.map((s) => radialHole(cad, [0, 0], hubAngle(d, s), rIn - 1, P.hubWallThickness + 2, screwR, d.H / 2));
-  return cad.subtract(body, [window, ...screws, ...holes]);
+  let hub = cad.subtract(body, [window, ...screws, ...holes]);
+  // the wires go from the hub terminal into the hub through this window
+  hub = roundWindow(hub, [0, 0], [hubAngle(d, lay.window[1]), hubAngle(d, lay.window[0])], d.rHub, rIn);
+  // rounded top outer edge; small chamfer at the bed against elephant's foot
+  hub = filletEdges(hub, (e) => (inPlaneZ(e, d.hubTop) && Math.abs(Math.hypot(edgePoints(e).m.x, edgePoints(e).m.y) - d.rHub) < 0.01 ? 0.8 : 0));
+  return chamferEdges(hub, (e) => (inPlaneZ(e, 0) && Math.abs(Math.hypot(edgePoints(e).m.x, edgePoints(e).m.y) - d.rHub) < 0.01 ? 0.4 : 0));
 }
 

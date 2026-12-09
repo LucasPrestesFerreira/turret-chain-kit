@@ -159,6 +159,50 @@ export class CAD {
   }
 }
 
+// ---------- fillets and chamfers ----------
+//
+// Edges are picked by geometry: pick(edge) returns a radius, or 0 to leave the edge
+// sharp. If OpenCascade cannot build the rounding, the part keeps its sharp edges
+// rather than failing: the rounding is a refinement, never required for the fit.
+
+const EPS = 1e-6;
+
+/** Ends and middle of an edge, for picking. */
+export function edgePoints(e) {
+  const a = e.startPoint;
+  const b = e.endPoint;
+  const m = e.pointAt(0.5);
+  return { a, b, m };
+}
+
+/** Straight edge along Z (a vertical edge of a prism). */
+export function isVertical(e) {
+  const { a, b } = edgePoints(e);
+  return Math.abs(a.x - b.x) < EPS && Math.abs(a.y - b.y) < EPS && Math.abs(a.z - b.z) > 1e-3;
+}
+
+/** Edge lying in the horizontal plane z. */
+export function inPlaneZ(e, z) {
+  const { a, b, m } = edgePoints(e);
+  return Math.abs(a.z - z) < EPS && Math.abs(b.z - z) < EPS && Math.abs(m.z - z) < EPS;
+}
+
+function roundEdges(shape, kind, pick) {
+  // full size first, then smaller: tight spots sometimes only take a smaller radius
+  for (const scale of [1, 0.6]) {
+    try {
+      return shape[kind]((e) => (pick(e) || 0) * scale);
+    } catch {
+      // try the next size
+    }
+  }
+  console.warn(`turret-chain-kit: ${kind} skipped`);
+  return shape;
+}
+
+export const filletEdges = (shape, pick) => roundEdges(shape, 'fillet', pick);
+export const chamferEdges = (shape, pick) => roundEdges(shape, 'chamfer', pick);
+
 /** Triangles, normals and edge lines for the preview, plus size and volume. */
 export function meshData(R, shape, tolerance = 0.05, angularTolerance = 12) {
   const m = shape.mesh({ tolerance, angularTolerance });

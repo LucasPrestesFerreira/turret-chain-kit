@@ -98,6 +98,14 @@ O resto (espessuras, folgas do pino, aperto do clique, parafusos) usa valores pa
 - Elos impressos **deitados de lado**: as chapas ficam em pé, então a fenda e os braços do
   clique saem limpos e o pino sai na horizontal, curto. As pontas imprimem em pé, sobre o
   bloco dos parafusos. Nenhuma peça precisa de suporte.
+- **Cantos arredondados só onde ajudam.** Ficam arredondados os degraus por onde os fios
+  passam em cada junta, as bordas das janelas de saída dos fios (na ponta fixa, na base, na
+  ponta do cubo e no cubo), os cantos entre as orelhas e a parede (é ali que os parafusos
+  apertam) e as bordas de cima da tampa e do cubo. As bordas que encostam na mesa levam
+  chanfro, não arredondado, porque arredondado embaixo vira balanço e o chanfro ainda
+  compensa o "pé de elefante". **Ficam vivos de propósito:** as faces dos batentes (têm que
+  encostar inteiras), a fenda e o anel do clique (o canto da fenda é o que segura o pino) e o
+  furo do pino. A raiz do pino tem um cone de reforço.
 - Os testes conferem, para várias medidas, que a corrente fecha em todo o giro, que nenhum
   elo encosta na base, no cubo, nas pontas ou em outro elo, que as juntas só travam depois do
   ângulo calculado, que ao empurrar um elo no outro só o pino aperta a fenda e que os STEP

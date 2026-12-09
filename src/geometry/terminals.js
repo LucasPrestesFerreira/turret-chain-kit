@@ -8,6 +8,8 @@
 // Built in the frame of its pin (see joint.js): x along the chain, y to the left.
 
 import { levels, maleEnd, joggle, outerPlates, snapCut, wedgeBack, wedgeFront } from './joint.js';
+import { filletEdges, isVertical, edgePoints } from './cad.js';
+import { roundCableSteps } from './link.js';
 
 const HALF_PI = Math.PI / 2;
 
@@ -55,7 +57,8 @@ export function buildFixedTerminal(cad, d) {
 
   const win = cad.sector(0, cy, Ro, rOut + 2, ang(lay.window[1]), ang(lay.window[0])).prism(t, H - t);
   const pilots = lay.screws.map((s) => radialHole(cad, [0, cy], ang(s), rOut + 1, -9, d.params.terminalScrewPilot / 2, H / 2));
-  return cad.subtract(solid, [win, ...pilots]);
+  const cut = cad.subtract(solid, [win, ...pilots]);
+  return roundWindow(cut, [0, cy], [ang(lay.window[1]), ang(lay.window[0])], Ro + hw - tw, rOut);
 }
 
 /**
@@ -85,7 +88,30 @@ export function buildHubTerminal(cad, d) {
 
   const win = cad.sector(0, cy, rIn - 2, Ri, ang(lay.window[1]), ang(lay.window[0])).prism(t, H - t);
   const pilots = lay.screws.map((s) => radialHole(cad, [0, cy], ang(s), rIn - 1, 9, d.params.terminalScrewPilot / 2, H / 2));
-  return cad.subtract(solid, [win, ...pilots]);
+  // the front edge of the inner plates runs into the curved body here: only the tongue side
+  const cut = roundCableSteps(cad.subtract(solid, [win, ...pilots]), d, { front: false });
+  return roundWindow(cut, [0, cy], [ang(lay.window[1]), ang(lay.window[0])], Ri - hw + tw, rIn);
+}
+
+/**
+ * Rounds the upright edges of a cable window cut through a curved wall: the wires
+ * turn around them on their way out. rCable is the radius of the wall face inside
+ * the channel (bigger rounding), rFar the face on the other side.
+ */
+export function roundWindow(shape, c, angles, rCable, rFar) {
+  const wall = Math.abs(rCable - rFar);
+  const rNear = Math.min(1, 0.5 * wall);
+  const rOther = Math.min(0.6, Math.max(0, wall - rNear - 0.2));
+  const at = (e, radius) => {
+    if (!isVertical(e)) return false;
+    const { m } = edgePoints(e);
+    const a = Math.atan2(m.y - c[1], m.x - c[0]);
+    const onSide = angles.some((w) => Math.abs(Math.atan2(Math.sin(a - w), Math.cos(a - w))) < 1e-3);
+    return onSide && Math.abs(Math.hypot(m.x - c[0], m.y - c[1]) - radius) < 0.01;
+  };
+  // channel side first (the wires bend there), then the other face
+  const near = filletEdges(shape, (e) => (at(e, rCable) ? rNear : 0));
+  return rOther > 0 ? filletEdges(near, (e) => (at(e, rFar) ? rOther : 0)) : near;
 }
 
 /**

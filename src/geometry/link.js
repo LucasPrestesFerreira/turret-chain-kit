@@ -2,6 +2,25 @@
 // (keyhole) at x = p. See joint.js for the frame and how the snap works.
 
 import { hexagon, maleEnd, joggle, outerPlates, snapCut, wallStrips, levels } from './joint.js';
+import { filletEdges, inPlaneZ, edgePoints } from './cad.js';
+
+/** Radius of the rounded steps the cables slide over at each joint. */
+export const CABLE_EDGE_R = 0.6;
+
+/**
+ * Rounds the edges of the inner plates on the cable side: at every joint the floor
+ * of the channel steps up onto the next link's plate, and the wires slide over that
+ * edge each time the turret turns.
+ */
+export function roundCableSteps(shape, d, { front = true } = {}) {
+  const zs = [2 * d.t + d.c, d.H - 2 * d.t - d.c];
+  return filletEdges(shape, (e) => {
+    if (!zs.some((z) => inPlaneZ(e, z))) return 0;
+    const { m } = edgePoints(e);
+    if (!front && m.x > d.xMale - 0.1) return 0;
+    return Math.abs(m.y) < d.hw - d.tw - 0.05 ? CABLE_EDGE_R : 0;
+  });
+}
 
 export function buildLink(cad, d) {
   const { p, Rf, xJoggle } = d;
@@ -15,12 +34,13 @@ export function buildLink(cad, d) {
     .cut(snapCut(cad, d, p));
   const walls = hex.intersect(wallStrips(cad, d, xJoggle, p + 1));
 
-  return cad.union([
+  const body = cad.union([
     ...maleEnd(cad, d, 0, d.xMale),
     ...joggle(cad, d, 0),
     ...outerPlates(cad, d, plate),
     cad.prism(walls, L.outerBottom[0], L.outerTop[1]),
   ]);
+  return roundCableSteps(body, d);
 }
 
 /**
