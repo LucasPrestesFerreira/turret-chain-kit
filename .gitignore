@@ -1,6 +1,7 @@
-node_modules/
-.DS_Store
-Thumbs.db
-*.stl
 *.3mf
+*.stl
+.DS_Store
 .claude/settings.local.json
+Thumbs.db
+__pycache__/
+node_modules/
