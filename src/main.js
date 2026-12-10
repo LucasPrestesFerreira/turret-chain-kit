@@ -300,8 +300,8 @@ function renderInfo(res) {
       h(
         'p',
         { class: 'legend' },
-        'Montagem: passe os fios por dentro dos elos como contas num colar e empurre cada elo no anterior até dar o clique. ' +
-          'A corrente começa na ponta fixa (azul-claro, presa na parede) e termina na ponta do cubo.',
+        'Montagem: passe os fios por dentro dos elos como contas num colar. Dobre cada elo novo para o lado que dobra mais, quase até o batente, ' +
+          'e empurre no anterior até dar o clique. A corrente começa na ponta fixa (azul-claro, presa na parede) e termina na ponta do cubo.',
       ),
     ),
   );
@@ -406,6 +406,7 @@ function readme(d, massG) {
     '  A fenda do clique fica na vertical na mesa: com camada grossa (0,2 mm ou mais) ela sai com erro de até 0,2 mm.',
     '  Base, cubo, tampa e pontas: 0,2 mm de camada serve.',
     '  Ligue a compensação de "pé de elefante" do fatiador (0,1 a 0,15 mm): as juntas têm só 0,3 mm de folga.',
+    '  Deixe os suportes DESLIGADOS: nenhuma peça precisa, e suporte dentro do clique não sai.',
     'Os elos têm o pino impresso: não precisa de pino de metal nem de filamento.',
     '',
     'Antes de tudo, imprima o teste do clique (3 elos com 1, 2 e 3 pontos em cima = suave, normal, firme).',
@@ -420,12 +421,14 @@ function readme(d, massG) {
     'Montagem:',
     '  1. Passe os fios por dentro dos elos, como contas num colar, todos virados para o mesmo lado.',
     '  2. Empurre o pino de um elo na boca do elo da frente (a que tem a fenda) até dar o clique.',
+    '     A fenda é inclinada: dobre o elo novo para o lado que dobra mais, quase até o batente,',
+    '     e empurre no sentido dele. Na ponta fixa, siga a direção da fenda dela.',
     '     Comece pela ponta fixa e termine na ponta do cubo.',
     '  3. Parafuse a ponta fixa na parede da base e a ponta do cubo no cubo (parafusos por dentro).',
     '  4. Saia com os fios pelas janelas: na parede da base e para dentro do cubo.',
     '  5. Gire o cubo até o meio do curso antes de fechar a tampa.',
     '',
-    'Para soltar um elo: dobre a junta reta e puxe com firmeza, ou abra os braços da fenda com uma chave de fenda pequena.',
+    'Para soltar um elo: dobre a junta até o batente maior e puxe no sentido da fenda, ou abra os braços com uma chave de fenda pequena.',
     '',
     `Plástico estimado: ${fmt(massG, 0)} g com 100% de preenchimento.`,
   ];

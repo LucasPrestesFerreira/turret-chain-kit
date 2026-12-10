@@ -49,7 +49,11 @@ test('encaixe: pino folgado no furo, apertado na garganta, cabe na língua', () 
   for (const chainSize of ['small', 'medium', 'large']) {
     const soft = design({ chainSize, clickFit: 'soft' });
     const firm = design({ chainSize, clickFit: 'firm' });
-    assert(soft.interference < firm.interference && soft.interference >= 0.2, `${chainSize}: apertos`);
+    assert(soft.interference < firm.interference && soft.interference >= 0.18, `${chainSize}: apertos`);
+    // the throat tilts up but stays inside the left stop; its upper corner sits at the
+    // top of the hole, so nothing hangs over the throat when printed on its side
+    assert(soft.throatTilt > 15 * DEG && soft.throatTilt < soft.alphaL, `${chainSize}: inclinação da fenda`);
+    assert(soft.throatTilt + soft.cornerAngle <= 105 * DEG + 1e-9, `${chainSize}: canto da fenda`);
     const d = design({ chainSize });
     assert(!errors(d).length, `${chainSize}: ${errors(d)}`);
     assert(d.holeR > d.pinR && d.throat < 2 * d.pinR, chainSize);

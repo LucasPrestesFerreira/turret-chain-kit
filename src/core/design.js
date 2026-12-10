@@ -160,14 +160,33 @@ export function computeDesign(P) {
   const interference = P.pinInterference > 0 ? P.pinInterference : (CLICK_FITS[P.clickFit] ?? CLICK_FITS.normal).share * pinR;
   const throat = 2 * pinR - interference;
   const xMale = Math.min(xJoggle + 1, p - tongueR - 0.4);
-  // The ring around the hole is cut free by an arc slot so its two arms flex open
-  // when the pin passes the narrow throat (the click) and close behind it. Thin arms
-  // with more interference: the click depends less on the printer's accuracy for
-  // the same strain (see tools/estudo-encaixe).
-  const armW = Math.min(1.5, Math.max(0.9, 0.24 * (Rf - holeR)));
+  // The ring around the hole is cut free by two arc slots, so its two arms flex open
+  // when the pin passes the narrow throat (the click) and close behind it. The link
+  // prints lying on its right side (y up), and the snap is shaped so that nothing in
+  // it starts in mid-air (see tools/estudo-encaixe):
+  // - the throat is tilted up by throatTilt, so its ceiling starts at the top of the
+  //   hole instead of hanging over the throat;
+  // - the ring is joined to the plate on the side opposite the throat, so each arm
+  //   grows up from its root;
+  // - the plate ends at the upper arm in front of the upper miter (no ledge above it);
+  // - the slot under the lower arm is wider, so the drooping first layers of the arm
+  //   cannot weld it to the plate.
+  const armW = Math.min(1.0, Math.max(0.75, 0.19 * (Rf - holeR)));
   const reliefW = 0.8;
   const reliefR = holeR + armW;
-  if (xMale < xJoggle + 0.3 || tongueR - pinR < 1 || reliefR + reliefW > Rf - 1) {
+  const lowerReliefW = Math.min(1.2, Rf - reliefR - 1.2);
+  const cornerAngle = Math.asin(Math.min(1, throat / 2 / holeR)); // throat corner seen from the pin
+  const throatTilt = Math.min(alphaL - 2 * DEG, 105 * DEG - cornerAngle);
+  const rootHalf = 40 * DEG; // the ring is joined to the plate over ±40° around the back of the throat
+  const upperSlotStart = Math.PI / 2 + alphaL / 2 - 3 * DEG;
+  if (
+    xMale < xJoggle + 0.3 ||
+    tongueR - pinR < 1 ||
+    reliefR + reliefW > Rf - 1 ||
+    lowerReliefW < 0.8 ||
+    throatTilt < 15 * DEG ||
+    upperSlotStart < throatTilt + cornerAngle + 5 * DEG
+  ) {
     issue('error', 'joint', 'Os elos ficariam curtos demais para o encaixe. Escolha outro tamanho de corrente.');
   }
 
@@ -229,6 +248,7 @@ export function computeDesign(P) {
     alphaU, alphaHub, alphaWall, alphaL, alphaR,
     wallLenL, wallLenR, sideGapL, sideGapR, coverageL, coverageR,
     Rf, tongueR, pinR, holeR, throat, interference, xJoggle, xMale, armW, reliefW, reliefR,
+    lowerReliefW, cornerAngle, throatTilt, rootHalf, upperSlotStart,
     anchorLen, windowWidth, screwBlock,
     cavityW, cavityH, cableArea, fill, maxCable,
     wallTop, lidZ, hubTop,

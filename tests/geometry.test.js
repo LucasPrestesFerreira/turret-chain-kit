@@ -2,7 +2,7 @@ import { test, assert, near } from './harness.js';
 import { loadCAD } from '../src/deps.js';
 import { DEG } from '../src/core/design.js';
 import { solvePose } from '../src/core/path.js';
-import { CAD } from '../src/geometry/cad.js';
+import { CAD, isValidShape } from '../src/geometry/cad.js';
 import { generateParts, exportStep, printShape, clickTestItems, PART_ORDER } from '../src/geometry/build.js';
 
 const TOL = 1e-3; // mm³: what counts as "not touching"
@@ -31,9 +31,52 @@ function overlap(R, a, b) {
   }
 }
 
-test('peças do padrão: um sólido cada, com volume', async () => {
-  const { parts: p } = await parts();
-  for (const name of PART_ORDER) assert(p[name].volume > 10, `${name}: volume ${p[name].volume}`);
+/**
+ * Pieces of the part, in print orientation, that start in mid-air: a slab of the
+ * part with nothing under it in the slab below. These are what a slicer would want
+ * supports for.
+ */
+function islands(R, shape, layer = 0.25) {
+  const [mn, mx] = shape.boundingBox.bounds;
+  const slab = (z0, z1) => R.makeBox([mn[0] - 1, mn[1] - 1, z0], [mx[0] + 1, mx[1] + 1, z1]);
+  const cut = (z) => {
+    try {
+      return shape.intersect(slab(z, z + layer));
+    } catch {
+      return null;
+    }
+  };
+  const found = [];
+  let below = cut(0);
+  for (let z = layer; z < mx[2] - 1e-6; z += layer) {
+    const cur = cut(z);
+    if (cur && below) {
+      const under = below.clone().translate([0, 0, layer]);
+      for (const raw of R.iterTopo(cur.wrapped, 'solid')) {
+        const piece = R.cast(raw);
+        if (R.measureVolume(piece) < 0.003) continue;
+        if (overlap(R, piece, under) < 1e-4) found.push(`z=${z.toFixed(2)}`);
+      }
+    }
+    below = cur;
+  }
+  return found;
+}
+
+test('peças do padrão: um sólido válido cada, com volume', async () => {
+  const { parts: p, shapes } = await parts();
+  for (const name of PART_ORDER) {
+    assert(p[name].volume > 10, `${name}: volume ${p[name].volume}`);
+    assert(isValidShape(shapes[name]), `${name}: geometria quebrada`);
+  }
+});
+
+test('impressão: elo e pontas não têm nada começando no ar (sem suporte)', async () => {
+  const { R, shapes, design: d } = await parts();
+  for (const name of ['link', 'fixedTerminal', 'hubTerminal']) {
+    const found = islands(R, printShape(R, d, shapes, name));
+    assert(!found.length, `${name}: ${found.length} ilhas (${found.slice(0, 4).join(', ')})`);
+  }
 });
 
 test('junta entre elos: livre em toda a faixa, batente logo depois', async () => {
@@ -47,18 +90,21 @@ test('junta entre elos: livre em toda a faixa, batente logo depois', async () =>
   assert(at(-(d.alphaR / DEG + 2)) > 0.5, 'sem batente à direita');
 });
 
-test('clique: só o pino aperta a garganta ao empurrar o elo', async () => {
+test('clique: só o pino aperta a fenda ao empurrar o elo na direção dela', async () => {
   const { R, cad, shapes, design: d } = await parts();
   const link = shapes.link;
-  // next link pushed back into this one: its pin moves from outside to the hole
+  // the next link, bent by the throat's tilt, pushed back along its own axis: its pin
+  // moves along the throat from outside to the hole
+  const a = d.throatTilt;
   const pinsVolume = 2 * Math.PI * d.pinR * d.pinR * d.t;
   let squeezed = 0;
-  for (const s of [d.Rf + 1, d.Rf - 0.5, d.holeR + 1, d.holeR + 0.2, 0.5]) {
-    const v = overlap(R, link, cad.place(link, d.p + s, 0, 0));
-    assert(v < 0.25 * pinsVolume, `colisão a ${s.toFixed(2)} mm do furo: ${v.toFixed(3)} mm³`);
-    if (s > d.holeR && s < d.holeR + 0.9) squeezed = Math.max(squeezed, v);
+  for (const s of [d.Rf + 1, d.Rf - 0.5, d.reliefR - 0.2, d.holeR + 0.5, d.holeR + 0.2, 0.5]) {
+    const v = overlap(R, link, cad.place(link, d.p + s * Math.cos(a), s * Math.sin(a), a));
+    assert(v < 0.1 * pinsVolume, `colisão a ${s.toFixed(2)} mm do furo: ${v.toFixed(3)} mm³`);
+    if (s > d.holeR && s < d.reliefR) squeezed = Math.max(squeezed, v);
   }
   assert(squeezed > 0.01, 'o pino passou sem apertar: não vai dar clique');
+  assert(a > 0 && a < d.alphaL, 'a fenda tem que estar dentro do batente');
 });
 
 test('nenhum elo bate na base, no cubo, nas pontas ou em outro elo durante o giro', async () => {

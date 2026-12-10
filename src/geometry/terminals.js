@@ -7,9 +7,9 @@
 //
 // Built in the frame of its pin (see joint.js): x along the chain, y to the left.
 
-import { levels, maleEnd, joggle, outerPlates, snapCut, wedgeBack, wedgeFront } from './joint.js';
-import { filletEdges, isVertical, edgePoints } from './cad.js';
-import { roundCableSteps } from './link.js';
+import { levels, maleEnd, joggle, outerPlates, snapRegion, snapCut, snapForUp, wedgeBack, wedgeFront } from './joint.js';
+import { filletEdges, chamferEdges, isVertical, edgePoints } from './cad.js';
+import { roundCableSteps, roundSnapMouth } from './link.js';
 
 const HALF_PI = Math.PI / 2;
 
@@ -50,15 +50,18 @@ export function buildFixedTerminal(cad, d) {
   const behind = wedgeBack(cad, d, 0, -2 * d.anchorLen, -2 * hw, 2 * hw);
   const body = cad.sector(0, cy, rIn, rOut, ang(d.anchorLen), -HALF_PI + 0.01).intersect(behind);
 
-  const plate = body.fuse(cad.circle(d.Rf, 0, 0)).cut(snapCut(cad, d, 0));
+  // the terminal prints standing on its screw block, so its click faces that "up"
+  const ds = snapForUp(d, printUpAngle(d, 'fixed'));
+  const plate = body.fuse(snapRegion(cad, ds, 0)).cut(snapCut(cad, ds, 0));
   const cavity = cad.sector(0, cy, Ro - hw + tw, Ro + hw - tw, ang(lay.block[0]), -HALF_PI + 0.5);
   const walls = body.cut(cavity);
   let solid = cad.union([...outerPlates(cad, d, plate), walls.prism(L.outerBottom[0], L.outerTop[1])]);
 
   const win = cad.sector(0, cy, Ro, rOut + 2, ang(lay.window[1]), ang(lay.window[0])).prism(t, H - t);
   const pilots = lay.screws.map((s) => radialHole(cad, [0, cy], ang(s), rOut + 1, -9, d.params.terminalScrewPilot / 2, H / 2));
-  const cut = cad.subtract(solid, [win, ...pilots]);
-  return roundWindow(cut, [0, cy], [ang(lay.window[1]), ang(lay.window[0])], Ro + hw - tw, rOut);
+  const cut = roundSnapMouth(cad.subtract(solid, [win, ...pilots]), ds, 0);
+  // printed standing on the screw block: the window side nearer the pin is on top
+  return roundWindow(cut, [0, cy], { top: ang(lay.window[0]), bottom: ang(lay.window[1]) }, Ro + hw - tw, rOut);
 }
 
 /**
@@ -90,28 +93,39 @@ export function buildHubTerminal(cad, d) {
   const pilots = lay.screws.map((s) => radialHole(cad, [0, cy], ang(s), rIn - 1, 9, d.params.terminalScrewPilot / 2, H / 2));
   // the front edge of the inner plates runs into the curved body here: only the tongue side
   const cut = roundCableSteps(cad.subtract(solid, [win, ...pilots]), d, { front: false });
-  return roundWindow(cut, [0, cy], [ang(lay.window[1]), ang(lay.window[0])], Ri - hw + tw, rIn);
+  // printed standing on the screw block: the window side nearer the pin is on top
+  return roundWindow(cut, [0, cy], { top: ang(lay.window[0]), bottom: ang(lay.window[1]) }, Ri - hw + tw, rIn);
 }
 
 /**
- * Rounds the upright edges of a cable window cut through a curved wall: the wires
+ * Softens the upright edges of a cable window cut through a curved wall: the wires
  * turn around them on their way out. rCable is the radius of the wall face inside
  * the channel (bigger rounding), rFar the face on the other side.
+ * sides: the window's two sides by angle about c. A plain list rounds both; with
+ * { top, bottom } (the part printed standing up), the side that is the window's
+ * ceiling in print gets a 45° chamfer instead, which prints without support.
  */
-export function roundWindow(shape, c, angles, rCable, rFar) {
+export function roundWindow(shape, c, sides, rCable, rFar) {
   const wall = Math.abs(rCable - rFar);
   const rNear = Math.min(1, 0.5 * wall);
   const rOther = Math.min(0.6, Math.max(0, wall - rNear - 0.2));
-  const at = (e, radius) => {
+  // In a terminal the far side of the window is where the cavity ends at the screw
+  // block, a three-face corner that does not take a rounding: only its outer edge.
+  const list = Array.isArray(sides) ? sides.map((a) => [a, 'fillet', true]) : [[sides.top, 'chamfer', true], [sides.bottom, 'fillet', false]];
+  const at = (e, side, radius) => {
     if (!isVertical(e)) return false;
     const { m } = edgePoints(e);
     const a = Math.atan2(m.y - c[1], m.x - c[0]);
-    const onSide = angles.some((w) => Math.abs(Math.atan2(Math.sin(a - w), Math.cos(a - w))) < 1e-3);
-    return onSide && Math.abs(Math.hypot(m.x - c[0], m.y - c[1]) - radius) < 0.01;
+    return Math.abs(Math.atan2(Math.sin(a - side), Math.cos(a - side))) < 1e-3 && Math.abs(Math.hypot(m.x - c[0], m.y - c[1]) - radius) < 0.01;
   };
-  // channel side first (the wires bend there), then the other face
-  const near = filletEdges(shape, (e) => (at(e, rCable) ? rNear : 0));
-  return rOther > 0 ? filletEdges(near, (e) => (at(e, rFar) ? rOther : 0)) : near;
+  let out = shape;
+  for (const [side, kind, cableFace] of list) {
+    const round = kind === 'chamfer' ? chamferEdges : filletEdges;
+    // channel side first (the wires bend there), then the other face
+    if (cableFace) out = round(out, (e) => (at(e, side, rCable) ? rNear : 0));
+    if (rOther > 0) out = round(out, (e) => (at(e, side, rFar) ? rOther : 0));
+  }
+  return out;
 }
 
 /**
@@ -124,14 +138,24 @@ export function radialHole(cad, c, a, r, len, radius, z) {
   return cad.cylinder(radius, Math.abs(len), [c[0] + r * u[0], c[1] + r * u[1], z], dir);
 }
 
+/** Outward normal of the screw block's end face, as an angle in the terminal frame. */
+function endFaceAngle(d, kind) {
+  const a = kind === 'fixed' ? -HALF_PI - d.anchorLen / d.Ro : HALF_PI - d.anchorLen / d.Ri;
+  return Math.atan2(-Math.cos(a), Math.sin(a));
+}
+
+/** Which way is up, in the terminal frame, when it prints standing on its screw block. */
+export function printUpAngle(d, kind) {
+  const a = endFaceAngle(d, kind) + Math.PI;
+  return Math.atan2(Math.sin(a), Math.cos(a)); // within ±180°
+}
+
 /**
  * Terminal turned to print standing on the flat face of its screw block, so the
  * plates with the snap stand upright like the links do.
  */
 export function terminalPrintPose(shape, d, kind) {
-  const a = kind === 'fixed' ? -HALF_PI - d.anchorLen / d.Ro : HALF_PI - d.anchorLen / d.Ri;
-  // outward normal of the end face, in the terminal frame
-  const nAng = Math.atan2(-Math.cos(a), Math.sin(a));
+  const nAng = endFaceAngle(d, kind);
   const turned = shape
     .clone()
     .rotate((-nAng * 180) / Math.PI, [0, 0, 0], [0, 0, 1])

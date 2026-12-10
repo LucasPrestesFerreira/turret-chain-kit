@@ -4,7 +4,7 @@
 import { resolveParams } from '../core/params.js';
 import { computeDesign } from '../core/design.js';
 import { solvePose } from '../core/path.js';
-import { CAD, meshData } from './cad.js';
+import { CAD, meshData, isValidShape } from './cad.js';
 import { buildLink, linkPrintPose, markDots } from './link.js';
 import { CLICK_FITS } from '../core/config.js';
 import { buildFixedTerminal, buildHubTerminal, fixedFrame, hubFrame, terminalPrintPose } from './terminals.js';
@@ -67,6 +67,7 @@ export function generateParts(R, request) {
     const shape = shapes[name];
     const solids = [...R.iterTopo(shape.wrapped, 'solid')].length;
     if (solids !== 1) throw new Error(`A peça ${PART_LABELS[name]} saiu com ${solids} corpos.`);
+    if (!isValidShape(shape)) throw new Error(`A peça ${PART_LABELS[name]} saiu com a geometria quebrada.`);
     const big = name === 'base' || name === 'hub' || name === 'lid';
     parts[name] = meshData(R, shape, big ? 0.08 : 0.03, big ? 10 : 12);
   }
@@ -141,8 +142,8 @@ export function clickTestItems(R, design) {
   const items = [];
   let x = 0;
   Object.entries(CLICK_FITS).forEach(([key, fit], i) => {
-    const interference = fit.share * design.pinR;
-    const d = { ...design, interference, throat: 2 * design.pinR - interference };
+    // the whole click (throat width and tilt) follows the fit, so redo the design
+    const d = computeDesign({ ...design.params, clickFit: key, pinInterference: 0 });
     const link = cad.subtract(buildLink(cad, d), markDots(cad, d, i + 1));
     const shape = lift(linkPrintPose(link, d));
     const [min, max] = shape.boundingBox.bounds;

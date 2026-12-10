@@ -59,6 +59,7 @@ export class CAD {
   constructor(R) {
     this.R = R;
     this.oc = R.getOC();
+    OC = this.oc;
   }
 
   // ---------- flat regions (XY plane) ----------
@@ -187,11 +188,29 @@ export function inPlaneZ(e, z) {
   return Math.abs(a.z - z) < EPS && Math.abs(b.z - z) < EPS && Math.abs(m.z - z) < EPS;
 }
 
+let OC = null; // set by the first CAD, for the validity check
+
+/**
+ * True if OpenCascade's checker finds nothing wrong with the shape. A fillet can
+ * return a broken solid without raising an error; booleans on it then silently go
+ * wrong (an intersection comes out empty), so every rounding is checked.
+ */
+export function isValidShape(shape) {
+  if (!OC) return true;
+  const check = new OC.BRepCheck_Analyzer(shape.wrapped, true, false);
+  try {
+    return check.IsValid();
+  } finally {
+    check.delete();
+  }
+}
+
 function roundEdges(shape, kind, pick) {
   // full size first, then smaller: tight spots sometimes only take a smaller radius
   for (const scale of [1, 0.6]) {
     try {
-      return shape[kind]((e) => (pick(e) || 0) * scale);
+      const out = shape[kind]((e) => (pick(e) || 0) * scale);
+      if (isValidShape(out)) return out;
     } catch {
       // try the next size
     }

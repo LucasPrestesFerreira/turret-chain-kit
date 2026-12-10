@@ -66,43 +66,84 @@ export function wallStrips(cad, d, x0, x1) {
   return cad.rect(x0, hw - tw, x1, hw + 1).fuse(cad.rect(x0, -hw - 1, x1, -hw + tw));
 }
 
+// ---------- the click (female end) ----------
+//
+// Seen from the pin of the female end: the throat runs out at angle throatTilt (up,
+// toward the left side); the ring of radius reliefR around the hole is joined to the
+// plate over ±rootHalf around the opposite direction, and two slots free the rest of
+// it as an upper and a lower arm. Shaped to print with the link on its right side.
+
+const turn = ([x, y], a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
+
+/** Ring sector with rounded ends (a slot), around (cx, 0). */
+function arcSlot(cad, cx, r0, width, a0, a1) {
+  const rm = r0 + width / 2;
+  const end = (a) => cad.circle(width / 2, cx + rm * Math.cos(a), rm * Math.sin(a));
+  return cad.sector(cx, 0, r0, r0 + width, a0, a1).fuse(end(a0)).fuse(end(a1));
+}
+
 /**
- * What the snap removes from a female plate at pin px: the round hole, the narrow
- * throat, the tapered entrance and the arc slot that frees the two arms.
+ * What the female end has around its pin px: the ring (the two arms) and the lower
+ * lip under the throat. The lip's bottom is cut at 45° from where the round end
+ * touches the bed, so it does not start in mid-air.
+ */
+export function snapRegion(cad, d, px) {
+  const big = 4 * d.Rf;
+  const lowerSide = cad.poly([[-big, 0], [big, 0], [big, -big], [-big, -big]].map((q) => turn(q, d.throatTilt)).map(([x, y]) => [px + x, y]));
+  const belowBed = cad.poly([
+    [px - big, -d.hw - big],
+    [px + big, big - d.hw],
+    [px + big, -3 * big],
+    [px - big, -3 * big],
+  ]);
+  let lip = cad.circle(d.Rf, px, 0).intersect(lowerSide);
+  if (d.lipBedCut !== false) lip = lip.cut(belowBed);
+  return cad.circle(d.reliefR, px, 0).fuse(lip);
+}
+
+/**
+ * The click of a female end printed with "up" at angle `up` in its own frame (the
+ * links print with up = +y; the fixed terminal stands on its screw block). The
+ * throat is turned as close to up as the joint's stops allow, and the ring is joined
+ * to the plate on the opposite side, so the same island-free rules hold.
+ */
+export function snapForUp(d, up) {
+  const tilt = Math.max(-d.alphaR + 2 * (Math.PI / 180), Math.min(up, d.throatTilt));
+  // the round end only needs its 45° cut where it would touch the bed (links)
+  const lowest = up + Math.PI;
+  const lipBedCut = Math.sin(lowest) < -0.7;
+  return { ...d, throatTilt: tilt, lipBedCut };
+}
+
+/**
+ * What the click removes: the hole, the tilted throat and the two slots. The throat
+ * is narrower than the pin only between the two arms; past them it widens, so the
+ * rigid lip under it guides the pin in without squeezing it.
  */
 export function snapCut(cad, d, px) {
-  const half = d.throat / 2;
-  const entrance = d.pinR + 0.4;
-  const neck = d.holeR + 0.8;
-  const out = d.Rf + 0.6;
-  const keyhole = cad.circle(d.holeR, px, 0).fuse(
-    cad.poly([
-      [px, -half],
-      [px + neck, -half],
-      [px + out, -entrance],
-      [px + out, entrance],
-      [px + neck, half],
-      [px, half],
-    ]),
-  );
-  // arc slot from the front edge round to ±140°: the arms are joined to the plate
-  // only behind the pin
-  const end = (140 * Math.PI) / 180;
-  const r0 = d.reliefR;
-  const r1 = d.reliefR + d.reliefW;
-  const fan = [[px, 0]];
-  for (let i = 0; i <= 14; i++) {
-    const a = -end + (2 * end * i) / 14;
-    fan.push([px + 2 * r1 * Math.cos(a), 2 * r1 * Math.sin(a)]);
-  }
-  const rm = 0.5 * (r0 + r1);
-  const slot = cad
-    .circle(r1, px, 0)
-    .cut(cad.circle(r0, px, 0))
-    .intersect(cad.poly(fan))
-    .fuse(cad.circle(d.reliefW / 2, px + rm * Math.cos(end), rm * Math.sin(end)))
-    .fuse(cad.circle(d.reliefW / 2, px + rm * Math.cos(end), -rm * Math.sin(end)));
-  return keyhole.fuse(slot);
+  const h = d.throat / 2;
+  const out = d.Rf + 1;
+  const neck = d.reliefR + 0.2;
+  const wide = d.pinR + 0.3;
+  const shape = [[0, -h], [neck, -h], [neck + 1, -wide], [out, -wide], [out, wide], [neck + 1, wide], [neck, h], [0, h]];
+  const throat = cad.poly(shape.map((q) => turn(q, d.throatTilt)).map(([x, y]) => [px + x, y]));
+  const back = Math.PI + d.throatTilt;
+  const upper = arcSlot(cad, px, d.reliefR, d.reliefW, d.upperSlotStart, back - d.rootHalf);
+  const lower = arcSlot(cad, px, d.reliefR, d.lowerReliefW, back + d.rootHalf, 2 * Math.PI + d.throatTilt);
+  return cad.circle(d.holeR, px, 0).fuse(throat).fuse(upper).fuse(lower);
+}
+
+/**
+ * The two outside corners of the throat mouth, which get rounded: the tip of the
+ * upper arm (the pin's lead-in) and the front corner of the lower lip.
+ */
+export function snapCorners(d, px) {
+  const h = d.throat / 2;
+  const at = (r, a) => [px + r * Math.cos(a), r * Math.sin(a)];
+  return {
+    armTip: at(d.reliefR, d.throatTilt + Math.asin(h / d.reliefR)),
+    lipFront: at(d.Rf, d.throatTilt - Math.asin((d.pinR + 0.3) / d.Rf)),
+  };
 }
 
 /** Bottom and top outer plates from a 2D outline. */
@@ -120,7 +161,13 @@ export function outerPlates(cad, d, outline) {
 export function maleEnd(cad, d, px, xEnd) {
   const L = levels(d);
   const { H } = d;
-  const outline = wedgeFront(cad, d, px, xEnd).fuse(cad.circle(d.tongueR, px, 0));
+  // Printed on its side, the lower back of the round tongue would hang in the air:
+  // cut it at 45° from where it meets the lower edge of the wedge.
+  const w = [px + d.tongueR * Math.sin(d.alphaR / 2), -d.tongueR * Math.cos(d.alphaR / 2)];
+  const big = 4 * d.tongueR;
+  const hanging = cad.poly([w, [w[0] - big, w[1] + big], [w[0] - big, -big], [w[0], -big]]);
+  const tongue = cad.circle(d.tongueR, px, 0).cut(hanging);
+  const outline = wedgeFront(cad, d, px, xEnd).fuse(tongue);
   const walls = wedgeFront(cad, d, px, px + d.xJoggle).intersect(wallStrips(cad, d, px - 1, px + d.xJoggle));
   const ch = d.c - 0.05; // root cone stays 0.05 mm clear of the other link's plate
   const zb = L.innerBottom[0];

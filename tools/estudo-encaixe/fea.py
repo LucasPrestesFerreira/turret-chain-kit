@@ -1,6 +1,4 @@
-"""2D plane-stress FEA (linear triangles) of the female plate of a link around the snap.
-
-Used to compare snap geometries for the printed-pin click (see README.md here).
+"""2D plane-stress FEA of the female plate of a link around the snap.
 
 Frame: front pin at the origin, x along the chain (forward), y to the left.
 The plate is 1.8 mm thick; walls (|y| >= hw - tw) and the joggle at the back are
@@ -58,6 +56,7 @@ def fork(d, armW, root, slit=0.6, slot=0.7):
     return unary_union(parts)
 
 def mesh(poly, max_area):
+    poly = poly.simplify(2e-4, preserve_topology=True)  # drops repeated points (Triangle crashes on them)
     polys = list(poly.geoms) if isinstance(poly, MultiPolygon) else [poly]
     V, S, H = [], [], []
     for pg in polys:
@@ -75,8 +74,14 @@ def mesh(poly, max_area):
     m = tr.triangulate(A, f'pq30a{max_area}')
     return m['vertices'], m['triangles']
 
-def solve(d, poly, h, delta_arm, s_list, E=2000.0, nu=0.38, max_area=0.004, label=''):
+def solve(d, poly, h, delta_arm, s_list, E=2000.0, nu=0.38, max_area=0.004, label='', beta=0.0):
+    """beta: angle of the throat axis in the link frame (rad). The model is solved in a
+    frame turned by -beta (throat along x); walls are found and the strain across the
+    printed layers (link y) is reported in the link frame."""
+    from shapely import affinity
     t = d['t']
+    if beta:
+        poly = affinity.rotate(poly, -beta, origin=(0, 0), use_radians=True)
     xy, tri = mesh(poly, max_area)
     n = len(xy)
     Dm = E / (1 - nu ** 2) * np.array([[1, nu, 0], [nu, 1, 0], [0, 0, (1 - nu) / 2]])
@@ -97,14 +102,17 @@ def solve(d, poly, h, delta_arm, s_list, E=2000.0, nu=0.38, max_area=0.004, labe
     hw, tw = d['hw'], d['tw']
     eL, eR = math.tan(d['alphaL'] / 2), math.tan(d['alphaR'] / 2)
     xs = d['xJoggle'] - 1.5 - d['p']
-    X, Y = xy[:, 0], xy[:, 1]
+    cb, sb = math.cos(beta), math.sin(beta)
+    X = cb * xy[:, 0] - sb * xy[:, 1]  # link frame
+    Y = sb * xy[:, 0] + cb * xy[:, 1]
     wall = (np.abs(Y) >= hw - tw - 1e-9) & (X >= xs + 1.5) & (X <= np.where(Y > 0, -Y * eL, Y * eR) + 1e-9)
     back = X <= d['xMale'] - d['p']
     fixed = np.where(wall | back)[0]
     out = []
+    Xs, Ys = xy[:, 0], xy[:, 1]  # solve frame (throat along x)
     for s in s_list:
-        on_edge = (np.abs(np.abs(Y) - h) < 0.02) & (np.abs(X - s) <= 0.1)
-        up = np.where(on_edge & (Y > 0))[0]; dn = np.where(on_edge & (Y < 0))[0]
+        on_edge = (np.abs(np.abs(Ys) - h) < 0.02) & (np.abs(Xs - s) <= 0.1)
+        up = np.where(on_edge & (Ys > 0))[0]; dn = np.where(on_edge & (Ys < 0))[0]
         if len(up) == 0:
             out.append({'s': s, 'error': 'no contact nodes'}); continue
         presc = {}
@@ -121,7 +129,11 @@ def solve(d, poly, h, delta_arm, s_list, E=2000.0, nu=0.38, max_area=0.004, labe
         F = max(R[2 * up + 1].sum(), -R[2 * dn + 1].sum())
         ue = u[dofs]
         eps = np.einsum('eij,ej->ei', B, ue)  # exx, eyy, gxy
-        exx, eyy, gxy = eps[:, 0], eps[:, 1], eps[:, 2]
+        ex_, ey_, g_ = eps[:, 0], eps[:, 1], eps[:, 2]
+        # back to the link frame: y there is the build direction when printed on its side
+        exx = ex_ * cb * cb + ey_ * sb * sb - g_ * sb * cb
+        eyy = ex_ * sb * sb + ey_ * cb * cb + g_ * sb * cb
+        gxy = 2 * (ex_ - ey_) * sb * cb + g_ * (cb * cb - sb * sb)
         e1 = (exx + eyy) / 2 + np.sqrt(((exx - eyy) / 2) ** 2 + (gxy / 2) ** 2)
         cen = xy[tri].mean(1)
         # ignore the contact patch itself (point-load singularity)
@@ -159,3 +171,140 @@ def one_arm(d, armW, a_slot0, a1, reliefW=0.8):
     rm = r0 + reliefW / 2
     end = circ(reliefW / 2, rm * math.cos(math.radians(a1)), rm * math.sin(math.radians(a1)))
     return unary_union([ear, slot, end])
+
+
+# ---------- print-friendly click (v3): tilted throat, one arm rooted at the bottom ----------
+
+def rot_pt(x, y, a):
+    return (x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a))
+
+def plate_v3(d, beta, reliefR):
+    """Female plate: the wedge behind the pin, the ring around the hole (the arm) and the
+    lower lip under the throat, trimmed at 45° where it meets the bed."""
+    hw, p, Rf = d['hw'], d['p'], d['Rf']
+    eL, eR = math.tan(d['alphaL'] / 2), math.tan(d['alphaR'] / 2)
+    xs = d['xJoggle'] - 1.5 - p
+    wedge = Polygon([(0, 0), (-hw * eL, hw), (xs, hw), (xs, -hw), (-hw * eR, -hw)])
+    big = 3 * Rf
+    # lower side of the throat axis (half-plane), as a big polygon turned by beta
+    lower = Polygon([rot_pt(*q, beta) for q in [(-big, 0), (big, 0), (big, -big), (-big, -big)]])
+    bed = Polygon([(-big, -big - hw), (big, big - hw), (big, -3 * big), (-big, -3 * big)])  # below y = x - hw
+    lip = circ(Rf).intersection(lower).difference(bed)
+    plate = unary_union([wedge, circ(reliefR), lip]).difference(circ(Rf + 0.3, -p, 0))
+    return plate
+
+def keyhole_v3(d, h, beta):
+    big = 3 * d['Rf']
+    ch = Polygon([rot_pt(*q, beta) for q in [(0, -h), (big, -h), (big, h), (0, h)]])
+    return unary_union([circ(d['holeR']), ch])
+
+def slot_v3(d, reliefR, a0_deg, a1_deg, reliefW=0.8):
+    r1 = reliefR + reliefW
+    a0, a1 = math.radians(a0_deg), math.radians(a1_deg)
+    fan = Polygon([(0, 0)] + [(3 * r1 * math.cos(a), 3 * r1 * math.sin(a)) for a in np.linspace(a0, a1, 61)]).buffer(0)
+    rm = reliefR + reliefW / 2
+    ends = [circ(reliefW / 2, rm * math.cos(a), rm * math.sin(a)) for a in (a0, a1)]
+    return unary_union([circ(r1).difference(circ(reliefR)).intersection(fan), *ends])
+
+def design_v3(d, interf, armW, a1_deg, beta_deg=None, a0_margin=3.0):
+    """Returns (poly, h, beta) for the v3 click with the given parameters."""
+    pin = d['pinR']
+    h = (2 * pin - interf) / 2
+    gamma = math.degrees(math.asin(min(1.0, h / d['holeR'])))
+    beta = beta_deg if beta_deg is not None else min(math.degrees(d['alphaL']) - 2, 90 - gamma - 3)
+    reliefR = d['holeR'] + armW
+    a0 = 90 + math.degrees(d['alphaL']) / 2 - a0_margin  # slot starts just before the upper miter
+    poly = plate_v3(d, math.radians(beta), reliefR).difference(
+        unary_union([keyhole_v3(d, h, math.radians(beta)), slot_v3(d, reliefR, a0, a1_deg)]))
+    return poly, h, math.radians(beta), reliefR
+
+
+def slot_taper(d, r_tip, r_root, a0_deg, a1_deg, reliefW=0.8, n=61):
+    """Arc slot whose inner radius grows from r_tip (at a0) to r_root (at a1): the arm
+    gets wider toward its root (tapered snap arm)."""
+    a0, a1 = math.radians(a0_deg), math.radians(a1_deg)
+    ang = np.linspace(a0, a1, n)
+    rin = r_tip + (r_root - r_tip) * (ang - a0) / (a1 - a0)
+    inner = [(r * math.cos(a), r * math.sin(a)) for r, a in zip(rin, ang)]
+    outer = [((r + reliefW) * math.cos(a), (r + reliefW) * math.sin(a)) for r, a in zip(rin[::-1], ang[::-1])]
+    band = Polygon(inner + outer).buffer(0)
+    ends = [circ(reliefW / 2, (r_tip + reliefW / 2) * math.cos(a0), (r_tip + reliefW / 2) * math.sin(a0)),
+            circ(reliefW / 2, (r_root + reliefW / 2) * math.cos(a1), (r_root + reliefW / 2) * math.sin(a1))]
+    return unary_union([band, *ends])
+
+def design_v4(d, interf, w_tip, w_root, a1_deg, a0_margin=3.0):
+    pin = d['pinR']
+    h = (2 * pin - interf) / 2
+    gamma = math.degrees(math.asin(min(1.0, h / d['holeR'])))
+    beta = min(math.degrees(d['alphaL']) - 2, 90 - gamma - 3)
+    r_tip = d['holeR'] + w_tip
+    r_root = d['holeR'] + w_root
+    a0 = 90 + math.degrees(d['alphaL']) / 2 - a0_margin
+    poly = plate_v3(d, math.radians(beta), r_tip).difference(
+        unary_union([keyhole_v3(d, h, math.radians(beta)), slot_taper(d, r_tip, r_root, a0, a1_deg)]))
+    return poly, h, math.radians(beta), r_tip
+
+
+def design_v5(d, interf, armW, L, slotW=0.8, lower_gap=0.4, beta_deg=None):
+    """Straight arm along the chain above the hole: rooted L mm behind the pin, freed by
+    a short slot above it and a short slot below it (that runs into the hole); the
+    throat is tilted up by beta so nothing starts in mid-air when printed on its side.
+    lower_gap: how far below the top of the hole the lower slot's ceiling sits."""
+    hw, p, Rf = d['hw'], d['p'], d['Rf']
+    eL, eR = math.tan(d['alphaL'] / 2), math.tan(d['alphaR'] / 2)
+    pin = d['pinR']
+    h = (2 * pin - interf) / 2
+    gamma = math.degrees(math.asin(min(1.0, h / d['holeR'])))
+    beta = beta_deg if beta_deg is not None else min(math.degrees(d['alphaL']) - 2, 90 - gamma - 3)
+    b = math.radians(beta)
+    xs = d['xJoggle'] - 1.5 - p
+    big = 3 * Rf
+    y_top = d['holeR'] + armW
+    y_bot = d['holeR'] - lower_gap
+    wedge = Polygon([(0, 0), (-hw * eL, hw), (xs, hw), (xs, -hw), (-hw * eR, -hw)])
+    lower = Polygon([rot_pt(*q, b) for q in [(-big, 0), (big, 0), (big, -big), (-big, -big)]])
+    bed = Polygon([(-big, -big - hw), (big, big - hw), (big, -3 * big), (-big, -3 * big)])
+    lip = circ(Rf).intersection(lower).difference(bed)
+    front = circ(Rf).intersection(box(-big, -big, big, y_top))  # arm + around the hole, up to the arm top
+    plate = unary_union([wedge, front, lip]).difference(circ(Rf + 0.3, -p, 0))
+    r = slotW / 2
+    up_slot = unary_union([box(-L, y_top, big, y_top + slotW), circ(r, -L, y_top + r)])
+    lo_slot = unary_union([box(-L, y_bot - slotW, 0, y_bot), circ(r, -L, y_bot - r)])
+    poly = plate.difference(unary_union([keyhole_v3(d, h, b), up_slot, lo_slot]))
+    return poly, h, b, y_top
+
+
+def design_v6(d, interf, armW, root_half_deg=45.0, wide=1.2, slotW=0.8, beta_deg=None, a0_margin=3.0):
+    """Two arms, throat tilted up by beta, ring root centred opposite the throat
+    (180° + beta) so each arm's lowest point is at its root. No plate outside the upper
+    arm in front of the upper miter; the slot under the lower arm is widened so the
+    drooping first layers there cannot weld the arm to the plate."""
+    hw, p, Rf = d['hw'], d['p'], d['Rf']
+    eL, eR = math.tan(d['alphaL'] / 2), math.tan(d['alphaR'] / 2)
+    pin = d['pinR']
+    h = (2 * pin - interf) / 2
+    gamma = math.degrees(math.asin(min(1.0, h / d['holeR'])))
+    beta = beta_deg if beta_deg is not None else min(math.degrees(d['alphaL']) - 2, 105 - gamma)
+    b = math.radians(beta)
+    xs = d['xJoggle'] - 1.5 - p
+    big = 3 * Rf
+    r0 = d['holeR'] + armW
+    wedge = Polygon([(0, 0), (-hw * eL, hw), (xs, hw), (xs, -hw), (-hw * eR, -hw)])
+    lower = Polygon([rot_pt(*q, b) for q in [(-big, 0), (big, 0), (big, -big), (-big, -big)]])
+    bed = Polygon([(-big, -big - hw), (big, big - hw), (big, -3 * big), (-big, -3 * big)])
+    lip = circ(Rf).intersection(lower).difference(bed)
+    plate = unary_union([wedge, circ(r0), lip]).difference(circ(Rf + 0.3, -p, 0))
+    root_c = 180 + beta
+    up_end = root_c - root_half_deg       # upper slot ends here (upper arm root)
+    lo_end = root_c + root_half_deg       # lower slot ends here (lower arm root)
+    a_up0 = 90 + math.degrees(d['alphaL']) / 2 - a0_margin
+    up_slot = slot_v3(d, r0, a_up0, up_end, slotW)
+    # lower slot: from inside the throat mouth round to the lower root, wide under the arm
+    a_lo0 = beta - 40
+    def fan(a, c, R):
+        return Polygon([(0, 0)] + [(R * math.cos(t), R * math.sin(t)) for t in np.linspace(math.radians(a), math.radians(c), 61)]).buffer(0)
+    lo_band = circ(r0 + wide).difference(circ(r0)).intersection(fan(lo_end, 360 + a_lo0, big))
+    rm = r0 + slotW / 2
+    lo_slot = unary_union([lo_band, circ(slotW / 2, rm * math.cos(math.radians(lo_end)), rm * math.sin(math.radians(lo_end)))])
+    poly = plate.difference(unary_union([keyhole_v3(d, h, b), up_slot, lo_slot]))
+    return poly, h, b, r0

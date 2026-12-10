@@ -1,25 +1,52 @@
 // One chain link, the same for the whole chain: male end (pin) at x = 0, female end
 // (keyhole) at x = p. See joint.js for the frame and how the snap works.
 
-import { hexagon, maleEnd, joggle, outerPlates, snapCut, wallStrips, levels } from './joint.js';
-import { filletEdges, inPlaneZ, edgePoints } from './cad.js';
+import { hexagon, maleEnd, joggle, outerPlates, snapRegion, snapCut, snapCorners, wallStrips, levels } from './joint.js';
+import { filletEdges, inPlaneZ, isVertical, edgePoints } from './cad.js';
+
+/**
+ * Rounds the two outside corners of the throat mouth on both plates: the tip of the
+ * upper arm, where the pin starts pushing it (a lead-in instead of a sharp corner
+ * that the pin would shave), and the front corner of the lower lip. The corners where
+ * the throat meets the hole stay sharp: they are what holds the pin in.
+ */
+function snapMouthPick(d, px) {
+  const { armTip, lipFront } = snapCorners(d, px);
+  const near = (m, q) => Math.hypot(m.x - q[0], m.y - q[1]) < 0.02;
+  const armR = Math.min(0.5, 0.45 * d.armW);
+  return (e) => {
+    if (!isVertical(e)) return 0;
+    const { m } = edgePoints(e);
+    if (near(m, armTip)) return armR;
+    if (near(m, lipFront)) return 0.6;
+    return 0;
+  };
+}
+
+export function roundSnapMouth(shape, d, px) {
+  return filletEdges(shape, snapMouthPick(d, px));
+}
 
 /** Radius of the rounded steps the cables slide over at each joint. */
 export const CABLE_EDGE_R = 0.6;
+
+function cableStepPick(d, { front = true } = {}) {
+  const zs = [2 * d.t + d.c, d.H - 2 * d.t - d.c];
+  return (e) => {
+    if (!zs.some((z) => inPlaneZ(e, z))) return 0;
+    const { m } = edgePoints(e);
+    if (!front && m.x > d.xMale - 0.1) return 0;
+    return Math.abs(m.y) < d.hw - d.tw - 0.05 ? CABLE_EDGE_R : 0;
+  };
+}
 
 /**
  * Rounds the edges of the inner plates on the cable side: at every joint the floor
  * of the channel steps up onto the next link's plate, and the wires slide over that
  * edge each time the turret turns.
  */
-export function roundCableSteps(shape, d, { front = true } = {}) {
-  const zs = [2 * d.t + d.c, d.H - 2 * d.t - d.c];
-  return filletEdges(shape, (e) => {
-    if (!zs.some((z) => inPlaneZ(e, z))) return 0;
-    const { m } = edgePoints(e);
-    if (!front && m.x > d.xMale - 0.1) return 0;
-    return Math.abs(m.y) < d.hw - d.tw - 0.05 ? CABLE_EDGE_R : 0;
-  });
+export function roundCableSteps(shape, d, options) {
+  return filletEdges(shape, cableStepPick(d, options));
 }
 
 export function buildLink(cad, d) {
@@ -29,7 +56,7 @@ export function buildLink(cad, d) {
 
   const plate = hex
     .intersect(cad.rect(xJoggle - 1.5, -d.hw - 1, p + 1, d.hw + 1))
-    .fuse(cad.circle(Rf, p, 0))
+    .fuse(snapRegion(cad, d, p))
     .cut(cad.circle(Rf + 0.3, 0, 0))
     .cut(snapCut(cad, d, p));
   const walls = hex.intersect(wallStrips(cad, d, xJoggle, p + 1));
@@ -40,7 +67,11 @@ export function buildLink(cad, d) {
     ...outerPlates(cad, d, plate),
     cad.prism(walls, L.outerBottom[0], L.outerTop[1]),
   ]);
-  return roundCableSteps(body, d);
+  // both roundings in one pass (faster); one at a time if that fails
+  const cable = cableStepPick(d);
+  const mouth = snapMouthPick(d, p);
+  const once = filletEdges(body, (e) => cable(e) || mouth(e));
+  return once !== body ? once : roundSnapMouth(roundCableSteps(body, d), d, p);
 }
 
 /**

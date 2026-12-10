@@ -61,15 +61,21 @@ Bambu Studio, OrcaSlicer e PrusaSlicer abrem STEP direto.
 ### O encaixe com clique
 
 O pino de cada elo entra pela fenda da boca do elo anterior. A fenda é mais estreita que o
-pino (0,3 a 0,5 mm, conforme o tamanho e o aperto escolhido). Em volta do furo, um rasgo em
-arco solta um anel com dois braços finos, que abrem quando o pino passa e fecham atrás dele.
+pino (0,2 a 0,5 mm, conforme o tamanho e o aperto escolhido). Em volta do furo, dois rasgos
+soltam um anel com dois braços finos, que abrem quando o pino passa e fecham atrás dele.
 Depois do clique o pino gira folgado no furo, com 0,2 mm de folga no raio, e nada fica
 forçado. Não há chapa para dobrar nem pino para cortar.
 
-Esse desenho saiu de um [estudo com elementos finitos](tools/estudo-encaixe/README.md) que
-comparou cinco formas de encaixe. Como cada impressora erra um pouco diferente, o site tem
-o **teste do clique**: 3 elos com aperto suave, normal e firme (1, 2 e 3 pontos em cima).
-Imprima ele primeiro e escolha o aperto em "Aperto do clique".
+A fenda é **inclinada para o lado que dobra mais** (uns 33° a 49°, sempre dentro do
+batente). Assim o elo, impresso deitado de lado, não tem nada começando no ar, e o fatiador
+não pede suporte. Para montar, dobre o elo novo para esse lado, quase até o batente, e
+empurre.
+
+Esse desenho saiu de um [estudo com elementos finitos e fatiamento](tools/estudo-encaixe/README.md)
+que comparou oito formas de encaixe, pela força do clique e pelo jeito de imprimir. Como cada
+impressora erra um pouco diferente, o site tem o **teste do clique**: 3 elos com aperto
+suave, normal e firme (1, 2 e 3 pontos em cima). Imprima ele primeiro e escolha o aperto em
+"Aperto do clique".
 
 ## O que você ajusta
 
@@ -95,21 +101,34 @@ O resto (espessuras, folgas do pino, aperto do clique, parafusos) usa valores pa
   dos batentes.
 - O círculo dos pinos no cubo é afastado o bastante para o meio de cada elo reto não raspar
   no cubo, e o da parede tem folga de 0,3 mm.
-- Elos impressos **deitados de lado**: as chapas ficam em pé, então a fenda e os braços do
-  clique saem limpos e o pino sai na horizontal, curto. As pontas imprimem em pé, sobre o
-  bloco dos parafusos. Nenhuma peça precisa de suporte.
-- **Cantos arredondados só onde ajudam.** Ficam arredondados os degraus por onde os fios
-  passam em cada junta, as bordas das janelas de saída dos fios (na ponta fixa, na base, na
-  ponta do cubo e no cubo), os cantos entre as orelhas e a parede (é ali que os parafusos
-  apertam) e as bordas de cima da tampa e do cubo. As bordas que encostam na mesa levam
-  chanfro, não arredondado, porque arredondado embaixo vira balanço e o chanfro ainda
-  compensa o "pé de elefante". **Ficam vivos de propósito:** as faces dos batentes (têm que
-  encostar inteiras), a fenda e o anel do clique (o canto da fenda é o que segura o pino) e o
-  furo do pino. A raiz do pino tem um cone de reforço.
+- **Nenhuma peça precisa de suporte.**
+  - **Os elos imprimem deitados de lado.** As chapas ficam em pé e o pino sai na horizontal,
+    curto. O clique foi desenhado para essa posição: fenda inclinada e anel preso do lado
+    oposto, assim os braços nascem da raiz e sobem. O rasgo embaixo do braço de baixo é mais
+    largo, e a língua e a boca redonda são cortadas a 45° onde ficariam no ar.
+  - **As pontas imprimem em pé**, sobre o bloco dos parafusos. A fenda da ponta fixa aponta
+    para cima dela.
+  - **Os testes fatiam essas peças** e falham se algo começar no ar.
+- **Arredondado só onde ajuda.**
+  - **No clique:** a ponta do braço de cima, por onde o pino começa a entrar; a quina do
+    lábio de baixo; e as pontas dos rasgos, que são a raiz dos braços. A entrada da fenda se
+    alarga depois dos braços, para o pino entrar guiado.
+  - **Nos fios:** os degraus por onde eles passam em cada junta e as bordas das janelas de
+    saída.
+  - **No resto:** os cantos entre as orelhas e a parede, onde os parafusos apertam, e as
+    bordas de cima da tampa e do cubo.
+  - **Chanfro em vez de arredondado** numa borda que vira "teto" na impressão, como a borda
+    de cima das janelas das pontas, e nas bordas que encostam na mesa, porque arredondado
+    embaixo vira balanço.
+  - **Ficam vivos de propósito:**
+    - as faces dos batentes, que têm que encostar inteiras;
+    - os cantos onde a fenda encontra o furo, que são o que segura o pino;
+    - o furo do pino.
+  - A raiz do pino tem um cone de reforço.
 - Os testes conferem, para várias medidas, que a corrente fecha em todo o giro, que nenhum
   elo encosta na base, no cubo, nas pontas ou em outro elo, que as juntas só travam depois do
-  ângulo calculado, que ao empurrar um elo no outro só o pino aperta a fenda e que os STEP
-  saem com um sólido por peça.
+  ângulo calculado, que ao empurrar um elo no outro só o pino aperta a fenda, que nada nas
+  peças impressas começa no ar e que cada peça sai como um sólido válido.
 - Quando algo não cabe, o painel explica o que mudar e as peças não são geradas.
 
 ### Impressão e montagem
@@ -117,17 +136,20 @@ O resto (espessuras, folgas do pino, aperto do clique, parafusos) usa valores pa
 1. Imprima o **teste do clique** primeiro, em PETG (PLA serve, mas é mais quebradiço; nele
    prefira o aperto suave). Elos com camada de 0,12 a 0,16 mm, 3 perímetros, sem suporte.
    Empurre o pino de um elo na boca de cada um dos três e escolha no site o aperto que deu um
-   clique nítido sem forçar e girou solto depois.
+   clique nítido sem forçar e girou solto depois. Ligue a compensação de "pé de elefante" do
+   fatiador (0,1 a 0,15 mm) e deixe os suportes **desligados**.
 2. Passe os fios por dentro dos elos, como contas num colar, todos virados para o mesmo lado.
 3. Comece pela ponta fixa: empurre o pino do primeiro elo na boca dela até dar o clique, e assim
-   por diante. Termine encaixando a ponta do cubo no último elo.
+   por diante. Cada elo novo entra **dobrado para o lado que dobra mais**, quase até o batente,
+   empurrado no sentido dele. Na ponta fixa a fenda aponta um pouco para o outro lado: siga a
+   fenda. Termine encaixando a ponta do cubo no último elo.
 4. Parafuse a ponta fixa na parede da base (2 × M3 × 8 por fora) e a ponta do cubo no cubo
    (2 × M3 × 8 por dentro). Os fios saem pela janela da parede e entram pela janela do cubo.
 5. Deixe a torre no meio do curso (θ = 0) e feche a tampa. Os parafusos longos atravessam
    tampa, parede e base até o chassi. Limite o giro no software da torre à faixa mostrada.
 
-Para soltar um elo, deixe a junta reta e puxe com firmeza, ou abra os braços da fenda com uma
-chave de fenda pequena.
+Para soltar um elo, dobre a junta até o batente maior e puxe no sentido da fenda, ou abra os
+braços com uma chave de fenda pequena.
 
 ## Rodar localmente
 
