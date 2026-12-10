@@ -9,7 +9,7 @@
 
 import { levels, maleEnd, joggle, outerPlates, snapCut, wedgeBack, wedgeFront } from './joint.js';
 import { filletEdges, chamferEdges, isVertical, edgePoints } from './cad.js';
-import { roundCableSteps } from './link.js';
+import { roundCableSteps, roundSnapMouth } from './link.js';
 
 const HALF_PI = Math.PI / 2;
 
@@ -59,7 +59,7 @@ export function buildFixedTerminal(cad, d) {
 
   const win = cad.sector(0, cy, Ro, rOut + 2, ang(lay.window[1]), ang(lay.window[0])).prism(t, H - t);
   const pilots = lay.screws.map((s) => radialHole(cad, [0, cy], ang(s), rOut + 1, -9, d.params.terminalScrewPilot / 2, H / 2));
-  const cut = cad.subtract(solid, [win, ...pilots]);
+  const cut = roundSnapMouth(cad.subtract(solid, [win, ...pilots]), d, 0);
   // printed standing on the screw block: the window side nearer the pin is on top
   return roundWindow(cut, [0, cy], { top: ang(lay.window[0]), bottom: ang(lay.window[1]) }, Ro + hw - tw, rOut);
 }

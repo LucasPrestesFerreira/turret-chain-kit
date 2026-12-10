@@ -2,7 +2,9 @@ import { test, assert, near } from './harness.js';
 import { loadCAD } from '../src/deps.js';
 import { DEG } from '../src/core/design.js';
 import { solvePose } from '../src/core/path.js';
-import { CAD, isValidShape } from '../src/geometry/cad.js';
+import { CAD, isValidShape, isVertical, edgePoints } from '../src/geometry/cad.js';
+import { snapRoundedCorners } from '../src/geometry/link.js';
+import { fixedFrame } from '../src/geometry/terminals.js';
 import { generateParts, exportStep, printShape, clickTestItems, PART_ORDER } from '../src/geometry/build.js';
 
 const TOL = 1e-3; // mm³: what counts as "not touching"
@@ -70,6 +72,34 @@ test('peças do padrão: um sólido válido cada, com volume', async () => {
   for (const name of PART_ORDER) {
     assert(p[name].volume > 10, `${name}: volume ${p[name].volume}`);
     assert(isValidShape(shapes[name]), `${name}: geometria quebrada`);
+  }
+});
+
+/** Corners of the click (points in the plate) still sharp on the solid: a vertical edge right there. */
+function sharpCorners(R, shape, corners) {
+  const sharp = new Set();
+  for (const raw of R.iterTopo(shape.wrapped, 'edge')) {
+    const e = R.cast(raw);
+    if (!isVertical(e)) continue;
+    const { m } = edgePoints(e);
+    for (const q of corners) if (Math.hypot(m.x - q[0], m.y - q[1]) < 0.05) sharp.add(q.map((v) => v.toFixed(2)).join(','));
+  }
+  return [...sharp];
+}
+
+test('clique: todas as pontas e quinas da boca saem arredondadas (3 tamanhos e ponta fixa)', async () => {
+  for (const chainSize of ['small', 'medium', 'large']) {
+    const { R, cad, shapes, design: d } = await parts(chainSize === 'medium' ? {} : { chainSize });
+    const corners = snapRoundedCorners(d, d.p, d.throatTilt);
+    assert(corners.length >= 6, `${chainSize}: quinas não encontradas`);
+    const sharp = sharpCorners(R, shapes.link, corners);
+    assert(!sharp.length, `${chainSize}, elo: quinas vivas em ${sharp.join(' ; ')}`);
+    if (chainSize === 'medium') {
+      const f = fixedFrame(d);
+      const term = cad.unplace(shapes.fixedTerminal, f.x, f.y, f.ang);
+      const left = sharpCorners(R, term, snapRoundedCorners(d, 0, 0));
+      assert(!left.length, `ponta fixa: quinas vivas em ${left.join(' ; ')}`);
+    }
   }
 });
 

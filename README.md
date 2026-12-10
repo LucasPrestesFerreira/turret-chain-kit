@@ -118,8 +118,10 @@ O resto (espessuras, folgas do pino, aperto do clique, parafusos) usa valores pa
     quase na vertical e é reta.
   - **Os testes fatiam essas peças** e falham se algo começar no ar.
 - **Arredondado só onde ajuda.**
-  - **No clique:** as pontas dos dois braços, por onde o pino começa a empurrar; as duas
-    quinas de fora da entrada; e as pontas do rasgo, que são a raiz dos braços.
+  - **No clique (elo e ponta fixa):** as pontas dos dois braços, por onde o pino começa a
+    empurrar; as pontas da chapa do outro lado do rasgo; as duas quinas de fora da entrada;
+    e as pontas do rasgo, que são a raiz dos braços. Um teste confere cada uma, nos três
+    tamanhos.
   - **Nos fios:** os degraus por onde eles passam em cada junta e as bordas das janelas de
     saída.
   - **No resto:** os cantos entre as orelhas e a parede, onde os parafusos apertam, e as

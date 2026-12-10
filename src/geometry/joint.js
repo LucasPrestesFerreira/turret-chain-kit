@@ -74,7 +74,10 @@ export function wallStrips(cad, d, x0, x1) {
 function throatSides(d, px, tilt) {
   const half = d.throat / 2;
   const entrance = d.pinR + 0.4;
-  const neck = d.holeR + 0.8;
+  // narrow all along the arms, widening from the middle of the arc slot outward: the
+  // kink never falls next to an arm tip (a kink a hair away from a corner leaves a
+  // sliver no fillet can take)
+  const neck = Math.sqrt(Math.max(0, (d.reliefR + d.reliefW / 2) ** 2 - half ** 2));
   const out = d.Rf + 2;
   const slope = (entrance - half) / (d.Rf + 0.6 - neck);
   const turn = ([x, y]) => [px + x * Math.cos(tilt) - y * Math.sin(tilt), x * Math.sin(tilt) + y * Math.cos(tilt)];
@@ -126,14 +129,19 @@ function mouthCorner(d, px, tilt) {
 
 /**
  * The outside corners of the click that get rounded (see link.js): the tips of the
- * two arms and the outer corners of the entrance, above and below.
+ * two arms, the two outer corners of the entrance (where the throat meets the round
+ * edge, above and below) and, when the little corner in front of the slot is cut
+ * off, the end of that cut at the throat.
  */
 export function snapCorners(d, px, tilt = 0) {
   const { upper, lower } = throatSides(d, px, tilt);
   const ledge = mouthCorner(d, px, tilt);
+  const r1 = d.reliefR + d.reliefW;
   return {
     armTips: [crossCircle(upper, px, d.reliefR), crossCircle(lower, px, d.reliefR)].filter(Boolean),
-    entrance: [ledge ? ledge[1] : crossCircle(upper, px, d.Rf), crossCircle(lower, px, d.Rf)].filter(Boolean),
+    entrance: [crossCircle(upper, px, d.Rf), crossCircle(lower, px, d.Rf), ledge && ledge[1]].filter(Boolean),
+    // the plate's tips across the slot from the arm tips (above, cut off by the ledge)
+    slotMouth: [ledge ? null : crossCircle(upper, px, r1), crossCircle(lower, px, r1)].filter(Boolean),
   };
 }
 

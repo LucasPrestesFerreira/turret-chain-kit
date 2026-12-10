@@ -139,7 +139,11 @@ cada peça sai como um sólido válido.
 
 - **Nas pontas dos dois braços**, onde o pino começa a empurrar: um raio no canto vivo, que
   o pino rasparia.
-- **Nas duas quinas de fora da entrada**, em cima e embaixo.
+- **Nas pontas da chapa do outro lado do rasgo**, em frente às pontas dos braços.
+- **Nas duas quinas de fora da entrada**, em cima e embaixo, e no fim do corte reto.
+- **A fenda é estreita ao longo dos braços e só alarga a partir do meio do rasgo.** Uma
+  dobra da parede colada na ponta do braço deixava um degrau de 0,04 mm, e nenhum
+  arredondamento pegava ali.
 - **As pontas do rasgo são redondas**, o que equivale a um raio na raiz de cada braço.
 - **Ficam vivos os dois cantos onde a fenda encontra o furo.** São eles que seguram o pino:
   arredondar ali diminui a força para soltar.

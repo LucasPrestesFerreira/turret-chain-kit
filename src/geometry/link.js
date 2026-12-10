@@ -32,21 +32,34 @@ export function roundCableSteps(shape, d, options) {
  * instead of corners it would shave). The two corners where the throat meets the hole
  * stay sharp: they are what holds the pin in.
  */
-function snapMouthPick(d, px, tilt) {
-  const { armTips, entrance } = snapCorners(d, px, tilt);
+function snapMouthPick(d, px, tilt, only = null) {
+  const { armTips, entrance, slotMouth } = snapCorners(d, px, tilt);
   const near = (m, list) => list.some((q) => Math.hypot(m.x - q[0], m.y - q[1]) < 0.02);
   const tipR = Math.min(0.35, 0.3 * d.armW);
   return (e) => {
     if (!isVertical(e)) return 0;
     const { m } = edgePoints(e);
+    if (only && !near(m, [only])) return 0;
     if (near(m, armTips)) return tipR;
+    if (near(m, slotMouth)) return 0.3;
     if (near(m, entrance)) return 0.5;
     return 0;
   };
 }
 
+/** Every corner of the click that gets rounded, as points in the plate. */
+export function snapRoundedCorners(d, px, tilt = 0) {
+  const { armTips, entrance, slotMouth } = snapCorners(d, px, tilt);
+  return [...armTips, ...slotMouth, ...entrance];
+}
+
 export function roundSnapMouth(shape, d, px, tilt = 0) {
-  return filletEdges(shape, snapMouthPick(d, px, tilt));
+  const all = filletEdges(shape, snapMouthPick(d, px, tilt));
+  if (all !== shape) return all;
+  // OpenCascade sometimes refuses the set but takes the corners one at a time
+  let out = shape;
+  for (const q of snapRoundedCorners(d, px, tilt)) out = filletEdges(out, snapMouthPick(d, px, tilt, q));
+  return out;
 }
 
 export function buildLink(cad, d) {
