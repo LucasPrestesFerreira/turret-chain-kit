@@ -1,5 +1,13 @@
 # Turret Chain Kit
 
+<p align="center">
+  <a href="https://lucasprestesferreira.github.io/turret-chain-kit/">
+    <img src="assets/botao-abrir.svg" alt="Abrir o gerador no navegador" width="640">
+  </a>
+</p>
+
+<p align="center"><a href="https://lucasprestesferreira.github.io/turret-chain-kit/">https://lucasprestesferreira.github.io/turret-chain-kit/</a></p>
+
 Gerador de **corrente porta-cabos giratória** imprimível em 3D, no estilo da *twisterchain*
 da igus, para levar os cabos do chassi até a **torre** de um robô FTC girando nos dois sentidos.
 Você ajusta o cubo, o canal e o giro; o programa calcula quantos elos são necessários e o
