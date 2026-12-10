@@ -87,16 +87,28 @@ suave, normal e firme (1, 2 e 3 pontos em cima). Imprima ele primeiro e escolha 
 
 ## O que você ajusta
 
-Só cinco coisas:
+Na tela principal:
 
 - **Diâmetro do cubo**: a peça que gira junto com a torre.
 - **Diâmetro da parede**: a parede fixa no chassi, em volta do cubo.
 - **Quanto a torre gira**: de uma ponta à outra (400° = 200° para cada lado).
+- **Saída dos fios**: gira a ponta fixa na parede, para a saída ficar virada para onde os fios
+  seguem no robô.
 - **Tamanho da corrente**: pequena, média ou grande. Maior cabe mais fio, mas precisa de mais
   espaço entre o cubo e a parede.
-- **Aperto do clique**: suave, normal ou firme. Escolha com o teste do clique.
+- **Aperto do clique** e **folga das juntas**: escolha com o teste do clique (junta dura →
+  folgada; bamba → justa).
+- **Fios**: a lista do que sobe pela torre (servo, motor, encoder, sensor, USB, fio solto ou
+  um diâmetro qualquer). O site mostra quanto do vão eles ocupam e avisa se não cabem.
 
-O resto (espessuras, folgas do pino, aperto do clique, parafusos) usa valores padrão, que ficam em
+Em **Avançado** (fechado):
+
+- **Peças**: tudo, ou só a corrente e as pontas, para quem faz o suporte no CAD do robô.
+- **Meio do giro**: desloca a faixa (por exemplo, de −110° a +290° em vez de ±200°). O 0°
+  sempre fica dentro dela.
+- **Altura da corrente**: de −4 a +12 mm em relação ao tamanho escolhido, para caber mais fio.
+
+O resto (espessuras, batentes, furos de fixação) usa valores padrão, que ficam em
 [`src/core/config.js`](src/core/config.js).
 
 ## Regras que o gerador segue

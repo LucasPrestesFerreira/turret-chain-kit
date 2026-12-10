@@ -14,6 +14,11 @@ import { buildLid } from './lid.js';
 
 export const PART_ORDER = ['link', 'fixedTerminal', 'hubTerminal', 'base', 'hub', 'lid'];
 
+/** The parts this design makes: all, or only the chain and its ends ("Peças" in Avançado). */
+export function partsFor(design) {
+  return design.params.partsSet === 'chain' ? PART_ORDER.slice(0, 3) : PART_ORDER;
+}
+
 export const PART_LABELS = {
   link: 'Elo',
   fixedTerminal: 'Ponta fixa',
@@ -41,14 +46,15 @@ export function buildShapes(R, design) {
   const cad = new CAD(R);
   const ff = fixedFrame(design);
   const hf = hubFrame(design);
-  return {
-    link: buildLink(cad, design),
-    fixedTerminal: cad.place(buildFixedTerminal(cad, design), ff.x, ff.y, ff.ang),
-    hubTerminal: cad.place(buildHubTerminal(cad, design), hf.x, hf.y, hf.ang),
-    base: buildBase(cad, design),
-    hub: buildHub(cad, design),
-    lid: buildLid(cad, design),
+  const build = {
+    link: () => buildLink(cad, design),
+    fixedTerminal: () => cad.place(buildFixedTerminal(cad, design), ff.x, ff.y, ff.ang),
+    hubTerminal: () => cad.place(buildHubTerminal(cad, design), hf.x, hf.y, hf.ang),
+    base: () => buildBase(cad, design),
+    hub: () => buildHub(cad, design),
+    lid: () => buildLid(cad, design),
   };
+  return Object.fromEntries(partsFor(design).map((name) => [name, build[name]()]));
 }
 
 /**
@@ -63,7 +69,7 @@ export function generateParts(R, request) {
 
   const shapes = buildShapes(R, design);
   const parts = {};
-  for (const name of PART_ORDER) {
+  for (const name of partsFor(design)) {
     const shape = shapes[name];
     const solids = [...R.iterTopo(shape.wrapped, 'solid')].length;
     if (solids !== 1) throw new Error(`A peça ${PART_LABELS[name]} saiu com ${solids} corpos.`);
@@ -71,8 +77,7 @@ export function generateParts(R, request) {
     const big = name === 'base' || name === 'hub' || name === 'lid';
     parts[name] = meshData(R, shape, big ? 0.08 : 0.03, big ? 10 : 12);
   }
-  const volume =
-    parts.link.volume * design.N + parts.fixedTerminal.volume + parts.hubTerminal.volume + parts.base.volume + parts.hub.volume + parts.lid.volume;
+  const volume = Object.entries(parts).reduce((s, [name, p]) => s + p.volume * (name === 'link' ? design.N : 1), 0);
   return { design, parts, shapes, massG: (volume / 1000) * params.density };
 }
 
@@ -126,7 +131,7 @@ export function assemblyItems(R, design, shapes) {
       items.push({ shape: link, name: `elo-${String(i + 1).padStart(2, '0')}`, color: PART_COLORS.link });
     }
   }
-  for (const name of ['fixedTerminal', 'hubTerminal', 'base', 'hub', 'lid']) {
+  for (const name of partsFor(design).filter((n) => n !== 'link')) {
     items.push({ shape: shapes[name], name: STEP_NAMES[name], color: PART_COLORS[name] });
   }
   return items;

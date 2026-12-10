@@ -139,8 +139,8 @@ test('clique: só o pino aperta a fenda ao empurrar o elo na direção dela', as
   assert(a > 0 && a < d.alphaL, 'a fenda tem que estar dentro do batente');
 });
 
-test('nenhum elo bate na base, no cubo, nas pontas ou em outro elo durante o giro', async () => {
-  const { R, cad, shapes, design: d } = await parts();
+async function noCollisions(values) {
+  const { R, cad, shapes, design: d } = await parts(values);
   const fixed = [shapes.base, shapes.fixedTerminal];
   for (const theta of [d.thetaMin, 0, d.thetaMax]) {
     const pose = solvePose(d.geom, d.phiH0 + theta);
@@ -159,6 +159,23 @@ test('nenhum elo bate na base, no cubo, nas pontas ou em outro elo durante o gir
       }
     }
   }
+}
+
+test('nenhum elo bate na base, no cubo, nas pontas ou em outro elo durante o giro', async () => {
+  await noCollisions({});
+});
+
+test('giro deslocado, outra saída e folga folgada: nada bate em todo o giro', async () => {
+  const values = { turnCenter: 90, fixedExitDeg: 45, jointFit: 'loose', heightExtra: 4 };
+  const { design: d } = await parts(values);
+  assert(d.thetaMin < 0 && d.thetaMax > 0 && Math.abs((d.thetaMin + d.thetaMax) / 2 / DEG - 90) < 0.5, 'faixa deslocada');
+  await noCollisions(values);
+});
+
+test('só corrente e pontas: sem base, cubo e tampa', async () => {
+  const { parts: p, shapes } = await parts({ partsSet: 'chain' });
+  assert(p.link && p.fixedTerminal && p.hubTerminal, 'corrente e pontas');
+  assert(!p.base && !p.hub && !p.lid && !shapes.base, 'base, cubo e tampa ficaram de fora');
 });
 
 test('peças apoiadas na mesa para imprimir', async () => {

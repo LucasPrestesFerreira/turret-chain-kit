@@ -182,14 +182,22 @@ export function computeDesign(P) {
   const cavityH = H - 2 * (2 * t + c);
   const active = P.cables.filter((cb) => cb.qty > 0);
   const cableArea = active.reduce((s, cb) => s + (cb.qty * Math.PI * cb.d * cb.d) / 4, 0);
-  const maxCable = active.reduce((m, cb) => Math.max(m, cb.d), 0);
+  const maxCable = active.reduce((m, cb) => Math.max(m, cb.size ?? cb.d), 0);
   const fill = cavityW > 0 && cavityH > 0 ? cableArea / (cavityW * cavityH) : Infinity;
   if (cavityW <= 1 || cavityH <= 1) {
     issue('error', 'cavity', 'Não sobra espaço para os fios. Escolha uma corrente maior.');
   } else if (maxCable > Math.min(cavityW, cavityH) - 0.3) {
-    issue('error', 'cable-fit', `O cabo de ${fmt(maxCable)} mm não passa no vão de ${fmt(cavityW)} × ${fmt(cavityH)} mm.`);
+    issue(
+      'error',
+      'cable-fit',
+      `Um fio de ${fmt(maxCable)} mm não passa no vão de ${fmt(cavityW)} × ${fmt(cavityH)} mm. Escolha uma corrente maior ou aumente a altura em Avançado.`,
+    );
   } else if (fill > 0.6) {
-    issue('warn', 'fill', `Os cabos ocupam ${fmt(fill * 100, 0)}% do vão (o recomendado é até 60%). Aumente a altura da corrente.`);
+    issue(
+      'warn',
+      'fill',
+      `Os fios ocupam ${fmt(fill * 100, 0)}% do vão (o recomendado é até 60%): vão raspar e travar. Escolha uma corrente maior ou aumente a altura em Avançado.`,
+    );
   }
   const minWall = 2 * P.nozzle - 1e-6;
   if (tw < minWall || P.outerWallThickness < minWall || P.hubWallThickness < minWall) {
@@ -277,14 +285,19 @@ export function computeDesign(P) {
   }
 
   const geom = { Ri, Ro, RU, Rm, pitch: p, N, phiF };
+  // phiH0: where the hub end of the chain is with the turret at 0° (facing forward)
   let phiH0 = phiF;
   let thetaMin = 0;
   let thetaMax = 0;
+  let turnOffset = 0;
   let rotationDeg = 0;
   let maxJointL = 0;
   let maxJointR = 0;
   if (range.ok) {
-    phiH0 = 0.5 * (range.lo + range.hi);
+    // the turn is centred on 0° unless asked otherwise; 0° always stays inside it
+    const half = 0.5 * (range.hi - range.lo);
+    turnOffset = Math.max(-half, Math.min(half, (P.turnCenter ?? 0) * DEG));
+    phiH0 = 0.5 * (range.lo + range.hi) - turnOffset;
     thetaMin = range.lo - phiH0;
     thetaMax = range.hi - phiH0;
     rotationDeg = (range.hi - range.lo) / DEG;
@@ -332,6 +345,7 @@ export function computeDesign(P) {
     phiH0,
     thetaMin,
     thetaMax,
+    turnOffset,
     rotationDeg,
     rotationMaxDeg,
     maxJointL,

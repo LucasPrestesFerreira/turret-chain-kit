@@ -1,6 +1,6 @@
 import { test, assert, near } from './harness.js';
-import { FIELDS, DEFAULTS, CHAIN_SIZES } from '../src/core/config.js';
-import { resolveParams } from '../src/core/params.js';
+import { FIELDS, DEFAULTS, CHAIN_SIZES, CABLE_TYPES, JOINT_FITS } from '../src/core/config.js';
+import { resolveParams, resolveCable } from '../src/core/params.js';
 import { computeDesign, DEG } from '../src/core/design.js';
 import { solvePose } from '../src/core/path.js';
 import { crc32, zipStore } from '../src/zip.js';
@@ -61,6 +61,40 @@ test('encaixe: pino folgado no furo, apertado na garganta, cabe na língua', () 
     assert(d.reliefR + d.reliefW <= d.Rf - 1, `${chainSize}: braço sem apoio`);
     assert(d.xMale > d.xJoggle, chainSize);
   }
+});
+
+test('fios: tipos prontos usam o tamanho deles, "outro" usa o diâmetro digitado', () => {
+  const servo = resolveCable({ type: 'servo', qty: 2.4, d: 99 });
+  assert(servo.qty === 2 && servo.d === CABLE_TYPES.servo.d && servo.size === CABLE_TYPES.servo.size, 'servo');
+  const custom = resolveCable({ type: 'custom', qty: 1, d: 5.5 });
+  assert(custom.d === 5.5 && custom.size === 5.5, 'outro');
+  assert(resolveCable(null) === null, 'linha vazia');
+});
+
+test('fios: cabem, enchem demais (aviso) ou não passam (erro com sugestão)', () => {
+  const ok = design({}, [{ type: 'servo', qty: 4 }, { type: 'encoder', qty: 2 }]);
+  assert(!ok.issues.some((i) => i.code === 'fill' || i.code === 'cable-fit') && ok.fill > 0.2 && ok.fill < 0.6, `cabem: ${ok.fill}`);
+  const full = design({}, [{ type: 'motor', qty: 6 }, { type: 'servo', qty: 6 }]);
+  assert(full.issues.some((i) => i.code === 'fill' && /corrente maior/.test(i.text)), 'cheio avisa');
+  assert(!design({ heightExtra: 8 }, [{ type: 'motor', qty: 6 }, { type: 'servo', qty: 6 }]).issues.some((i) => i.code === 'fill'), 'mais alta resolve');
+  const thick = design({}, [{ type: 'custom', qty: 1, d: 9 }]);
+  assert(errors(thick).includes('cable-fit'), 'fio grosso');
+});
+
+test('folga das juntas e altura mudam só o que devem', () => {
+  for (const [key, fit] of Object.entries(JOINT_FITS)) {
+    const d = design({ jointFit: key });
+    assert(d.params.pinClearance === fit.pinClearance && d.c === fit.jointGap && !errors(d).length, key);
+  }
+  near(design({ heightExtra: 6 }).H, CHAIN_SIZES.medium.chainHeight + 6, 1e-9, 'altura');
+});
+
+test('meio do giro: a faixa anda e o 0° fica sempre dentro', () => {
+  const d = design({ turnCenter: 90 });
+  near((d.thetaMin + d.thetaMax) / 2 / DEG, 90, 0.5, 'meio');
+  near((d.thetaMax - d.thetaMin) / DEG, d.rotationDeg, 1e-6, 'mesmo giro');
+  const far = design({ turnCenter: 180, rotationDeg: 300 });
+  assert(far.thetaMin <= 1e-9 && far.thetaMax >= 0, `0° fora da faixa: ${far.thetaMin / DEG}..${far.thetaMax / DEG}`);
 });
 
 test('batentes cobrem a curva em U e o cubo, e nenhuma junta passa deles', () => {

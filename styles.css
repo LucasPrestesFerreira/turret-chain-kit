@@ -569,6 +569,86 @@ input[type='range'] {
   white-space: nowrap;
 }
 
+.check[hidden] {
+  display: none;
+}
+
+/* ---------- wire list and the advanced panel ---------- */
+
+.group-help {
+  margin-bottom: 4px;
+}
+
+.cables {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cable-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cable-row .cable-type {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: none;
+}
+
+.cable-row .cable-qty {
+  width: 52px;
+  flex: 0 0 auto;
+}
+
+.cable-row .cable-d {
+  width: 82px;
+  flex: 0 0 auto;
+}
+
+.cable-times {
+  color: var(--faint);
+}
+
+.cable-remove {
+  padding: 4px 9px;
+  flex: 0 0 auto;
+}
+
+.cable-add {
+  align-self: flex-start;
+}
+
+details.advanced summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+}
+
+details.advanced summary::-webkit-details-marker {
+  display: none;
+}
+
+details.advanced summary::after {
+  content: '▸';
+  margin-left: auto;
+  color: var(--faint);
+}
+
+details.advanced[open] summary::after {
+  content: '▾';
+}
+
+details.advanced summary h2 {
+  margin: 0;
+}
+
+details.advanced[open] summary {
+  margin-bottom: 6px;
+}
+
 /* ---------- small screens ---------- */
 
 @media (max-width: 880px) {

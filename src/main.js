@@ -15,6 +15,8 @@ function defaultState() {
   return {
     version: 3,
     values: {},
+    cables: [],
+    advancedOpen: false,
     theta: 0,
     part: 'link',
     show: { lid: false, base: true, hub: true, chain: true },
@@ -30,6 +32,7 @@ function loadState() {
       ...base,
       ...saved,
       values: { ...saved.values },
+      cables: Array.isArray(saved.cables) ? saved.cables : [],
       show: { ...base.show, ...saved.show },
     };
   } catch {
@@ -48,11 +51,21 @@ const save = () => {
 
 // ---------- rendering ----------
 
-const currentParams = () => resolveParams(state.values);
+const currentParams = () => resolveParams(state.values, state.cables);
 
 function render() {
   const focusId = document.activeElement?.id;
-  renderGroups($('groups'), { params: currentParams(), onValue: setValue });
+  renderGroups($('groups'), {
+    params: currentParams(),
+    onValue: setValue,
+    cables: state.cables,
+    onCables: setCables,
+    advancedOpen: state.advancedOpen,
+    onAdvanced: (open) => {
+      state.advancedOpen = open;
+      save();
+    },
+  });
   for (const key of Object.keys(state.show)) {
     const el = $(`show-${key}`);
     if (el) el.checked = state.show[key];
@@ -69,8 +82,16 @@ function setValue(key, value, commit) {
   if (commit) render();
 }
 
+function setCables(list, commit) {
+  state.cables = list;
+  save();
+  schedule();
+  if (commit) render();
+}
+
 function resetAll() {
   state.values = {};
+  state.cables = [];
   state.theta = 0;
   refitNext = true;
   save();
@@ -113,7 +134,7 @@ function generate() {
   worker.postMessage({ id: genId, type: 'build', request: request() });
 }
 
-const request = () => ({ values: { ...state.values } });
+const request = () => ({ values: { ...state.values }, cables: state.cables.map((c) => ({ ...c })) });
 const exports = new Map(); // id → { resolve, reject }
 let genId = 0;
 
@@ -270,8 +291,10 @@ function renderInfo(res) {
     return;
   }
   const parts = res.parts;
-  const outerD = parts.base.max[0] - parts.base.min[0];
-  const height = parts.hub.max[2] - parts.base.min[2];
+  const outerD = parts.base ? parts.base.max[0] - parts.base.min[0] : 2 * (d.RWall + P.outerWallThickness);
+  const height = parts.base && parts.hub ? parts.hub.max[2] - parts.base.min[2] : d.H;
+  const wires = P.cables.filter((c) => c.qty > 0);
+  const wireCount = wires.reduce((s, c) => s + c.qty, 0);
   const screwBase = P.floorThickness + d.wallTop + P.lidThickness;
   const screwName = (dia) => (Math.abs(dia - 3.4) < 0.3 ? 'M3' : Math.abs(dia - 4.3) < 0.3 ? 'M4' : `Ø${fmt(dia)} mm`);
   const rows = [
@@ -279,11 +302,14 @@ function renderInfo(res) {
     ['Giro', `${fmt(d.rotationDeg, 0)}° (${signed(d.thetaMin / DEG)} a ${signed(d.thetaMax / DEG)})`],
     ['Giro máximo', `${fmt(d.rotationMaxDeg, 0)}° com este canal`],
     ['Espaço para os fios', `${fmt(d.cavityW)} × ${fmt(d.cavityH)} mm`],
+    wireCount ? ['Fios', `${wireCount} ocupando ${fmt(d.fill * 100, 0)}% do vão (até 60% é bom)`] : null,
     ['Encaixe', `pino impresso, clique ${(CLICK_FITS[P.clickFit] ?? CLICK_FITS.normal).label.toLowerCase()} (fenda ${fmt(d.interference, 2)} mm mais estreita que o pino)`],
-    ['Parafusos', `4 × ${screwName(P.terminalScrewHole)} × 8 mm nas pontas; ${P.baseHoles} × ${screwName(P.baseHoleDiameter)} ≥ ${fmt(Math.ceil(screwBase + 4), 0)} mm na base; ${P.hubHoles} × ${screwName(P.hubHoleDiameter)} no cubo`],
+    parts.base
+      ? ['Parafusos', `4 × ${screwName(P.terminalScrewHole)} × 8 mm nas pontas; ${P.baseHoles} × ${screwName(P.baseHoleDiameter)} ≥ ${fmt(Math.ceil(screwBase + 4), 0)} mm na base; ${P.hubHoles} × ${screwName(P.hubHoleDiameter)} no cubo`]
+      : ['Parafusos', `4 × ${screwName(P.terminalScrewHole)} nas pontas (furo de ${fmt(P.terminalScrewPilot, 1)} mm para rosca no plástico)`],
     ['Tamanho', `Ø${fmt(outerD, 0)} × ${fmt(height, 1)} mm`],
     ['Plástico', `${fmt(res.massG, 0)} g (100% de preenchimento)`],
-  ];
+  ].filter(Boolean);
   const list = h('dl', { class: 'facts' }, rows.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
   info.replaceChildren(
     h(
@@ -358,13 +384,24 @@ const FILE_NAMES = {
   clickTest: () => 'teste-do-clique',
 };
 
+/** Download choices for the parts this design makes (no base, hub or lid with "só corrente"). */
+function choicesFor(parts) {
+  return PART_CHOICES.filter((c) => !['base', 'hub', 'lid'].includes(c.value) || !parts || parts[c.value]);
+}
+
 function setDownloads(on) {
   const sel = $('part');
   const d = lastResult?.design;
-  if (!PART_CHOICES.some((c) => c.value === state.part)) state.part = 'link';
+  const choices = choicesFor(lastResult?.parts);
+  if (!choices.some((c) => c.value === state.part)) state.part = 'link';
   sel.replaceChildren(
-    ...PART_CHOICES.map((c) => h('option', { value: c.value, selected: c.value === state.part }, on && d ? c.label(d) : c.generic)),
+    ...choices.map((c) => h('option', { value: c.value, selected: c.value === state.part }, on && d ? c.label(d) : c.generic)),
   );
+  // the visibility boxes of parts that are not made
+  for (const key of ['base', 'hub', 'lid']) {
+    const box = $(`show-${key}`);
+    if (box) box.closest('label').hidden = Boolean(lastResult?.parts && !lastResult.parts[key]);
+  }
   sel.disabled = !on;
   $('download').disabled = !on || busyExport;
   $('download-zip').disabled = !on || busyExport;
@@ -398,8 +435,8 @@ function readme(d, massG) {
     `  ${stepName(d, 'link')}: um elo, já deitado de lado para imprimir. Imprima ${d.N}.`,
     `  ${stepName(d, 'links')}: os ${d.N} elos numa mesa só.`,
     '  ponta-fixa, ponta-cubo: as duas pontas da corrente, em pé sobre o bloco dos parafusos.',
-    '  base, cubo, tampa: em pé, como montam.',
-    `  ${stepName(d, 'assembly')}: tudo montado no meio do giro, para colocar no CAD do robô.`,
+    ...(d.params.partsSet === 'chain' ? [] : ['  base, cubo, tampa: em pé, como montam.']),
+    `  ${stepName(d, 'assembly')}: tudo montado com a torre em 0°, para colocar no CAD do robô.`,
     '',
     'Impressão: sem suporte, peças já viradas para a mesa.',
     '  Elos: PETG (PLA serve, mas é mais quebradiço), camada de 0,12 a 0,16 mm, 3 perímetros, 20% de preenchimento.',
@@ -415,8 +452,15 @@ function readme(d, massG) {
     '',
     'Comprar / separar:',
     `  4 parafusos M3 × 8 mm para as pontas (2 na parede, 2 por dentro do cubo)`,
-    `  ${P.baseHoles} parafusos para base + tampa (furo Ø${fmt(P.baseHoleDiameter)} mm), comprimento ≥ ${fmt(Math.ceil(P.floorThickness + d.wallTop + P.lidThickness + 4), 0)} mm + chassi`,
-    `  ${P.hubHoles} parafusos para o cubo (furo Ø${fmt(P.hubHoleDiameter)} mm)`,
+    ...(d.params.partsSet === 'chain'
+      ? ['  Base, cubo e tampa não foram gerados: as pontas vão parafusadas no suporte que você fizer.']
+      : [
+          `  ${P.baseHoles} parafusos para base + tampa (furo Ø${fmt(P.baseHoleDiameter)} mm), comprimento ≥ ${fmt(Math.ceil(P.floorThickness + d.wallTop + P.lidThickness + 4), 0)} mm + chassi`,
+          `  ${P.hubHoles} parafusos para o cubo (furo Ø${fmt(P.hubHoleDiameter)} mm)`,
+        ]),
+    ...(P.cables.some((c) => c.qty > 0)
+      ? ['', 'Fios da lista:', ...P.cables.filter((c) => c.qty > 0).map((c) => `  ${c.qty} × ${c.label} (Ø${fmt(c.d, 1)} mm)`), `  Ocupam ${fmt(d.fill * 100, 0)}% do vão da corrente.`]
+      : []),
     '',
     'Montagem:',
     '  1. Passe os fios por dentro dos elos, como contas num colar, todos virados para o mesmo lado.',
@@ -471,10 +515,10 @@ $('download-zip').addEventListener('click', () =>
   withExport('Gerando os STEP de todas as peças…', async () => {
     const d = lastResult.design;
     const massG = lastResult.massG;
-    const got = await exportFiles(PART_CHOICES.map((c) => c.value));
+    const got = await exportFiles(choicesFor(lastResult.parts).map((c) => c.value));
     const files = got.map((f) => ({ name: stepName(d, f.which), data: f.bytes }));
     files.push({ name: 'LEIA-ME.txt', data: readme(d, massG) });
-    files.push({ name: 'parametros.json', data: JSON.stringify({ values: state.values, params: d.params }, null, 2) });
+    files.push({ name: 'parametros.json', data: JSON.stringify({ values: state.values, cables: state.cables, params: d.params }, null, 2) });
     saveBlob(new Blob([zipStore(files)], { type: 'application/zip' }), `turret-chain-${tag(d)}.zip`);
   }),
 );

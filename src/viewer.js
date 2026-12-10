@@ -145,11 +145,13 @@ export class Viewer {
       this.keep(new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0.04, ...extra }));
     this.edgeMaterial = this.keep(new THREE.LineBasicMaterial({ color: COLORS.edges, transparent: true, opacity: 0.5 }));
 
-    const baseGeo = this.geometry(parts.base);
-    this.base.add(this.solid(baseGeo, mat(COLORS.base)));
-    this.hub.add(this.solid(this.geometry(parts.hub), mat(COLORS.hub)));
-    const lidMat = mat(COLORS.lid, { transparent: true, opacity: 0.22, depthWrite: false, roughness: 0.2 });
-    this.lid.add(new THREE.Mesh(this.geometry(parts.lid), lidMat));
+    // base, hub and lid are left out when only the chain and its ends are made
+    if (parts.base) this.base.add(this.solid(this.geometry(parts.base), mat(COLORS.base)));
+    if (parts.hub) this.hub.add(this.solid(this.geometry(parts.hub), mat(COLORS.hub)));
+    if (parts.lid) {
+      const lidMat = mat(COLORS.lid, { transparent: true, opacity: 0.22, depthWrite: false, roughness: 0.2 });
+      this.lid.add(new THREE.Mesh(this.geometry(parts.lid), lidMat));
+    }
 
     const endMat = mat(COLORS.terminal);
     this.chain.add(this.solid(this.geometry(parts.fixedTerminal), endMat));
@@ -162,10 +164,13 @@ export class Viewer {
       this.links.push(link);
     }
 
-    const size = Math.max(parts.base.max[0] - parts.base.min[0], parts.base.max[1] - parts.base.min[1]);
-    this.setGrid(Math.max(100, Math.ceil((size * 1.6) / 20) * 20), parts.base.min[2] - 0.01);
+    // frame and grid from the base, or from the channel when there is no base
+    const reach = design.RWall + design.params.outerWallThickness;
+    const size = parts.base ? Math.max(parts.base.max[0] - parts.base.min[0], parts.base.max[1] - parts.base.min[1]) : 2 * reach;
+    const floor = parts.base ? parts.base.min[2] : 0;
+    this.setGrid(Math.max(100, Math.ceil((size * 1.6) / 20) * 20), floor - 0.01);
     const before = this.sphere?.radius;
-    this.sphere = baseGeo.boundingSphere.clone();
+    this.sphere = new THREE.Sphere(new THREE.Vector3(0, 0, design.H / 2), Math.hypot(size / 2, design.H));
     const resized = before && Math.abs(Math.log(this.sphere.radius / before)) > Math.log(1.25);
     if (refit || resized || !before) this.fit();
   }
