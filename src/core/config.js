@@ -14,9 +14,9 @@ export const CHAIN_SIZES = {
  * user prints the click test (3 links) and picks the one that snapped best.
  */
 export const CLICK_FITS = {
-  soft: { label: 'Suave', share: 0.15 },
-  normal: { label: 'Normal', share: 0.19 },
-  firm: { label: 'Firme', share: 0.24 },
+  soft: { label: 'Suave', share: 0.16 },
+  normal: { label: 'Normal', share: 0.22 },
+  firm: { label: 'Firme', share: 0.28 },
 };
 
 /**

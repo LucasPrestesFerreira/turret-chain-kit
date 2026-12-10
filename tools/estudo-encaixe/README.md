@@ -79,36 +79,29 @@ suporte, e suporte dentro do clique é impossível de tirar. O elo da rodada 1 t
 3. o fundo do anel, pendurado em cima do rasgo de baixo. Esta é a mais perigosa: a primeira
    camada cai no rasgo de 0,8 mm e pode soldar o braço na chapa, e aí o braço não abre mais.
 
-As regras para nada começar no ar, com o elo deitado de lado:
+### Primeira tentativa (descartada)
 
-- **A fenda sobe inclinada.** Ela pode apontar até o batente da esquerda, que é o lado que
-  dobra mais. Inclinada uns 33° a 49° (conforme o tamanho), o teto da fenda começa no topo do
-  furo, que é um arco, e sobe em rampa.
-- **O anel se prende do lado oposto à fenda.** Assim cada braço nasce da raiz e sobe.
-- **Nada de chapa sobrando em cima do braço de cima**, na frente do batente.
-- **O rasgo de baixo é mais largo (1,2 mm)**, para as primeiras camadas do braço de baixo
-  não alcançarem a chapa.
-- **A língua do pino é cortada a 45° embaixo**, onde ficaria pendurada.
-- **A boca redonda é cortada a 45°** onde encostaria na mesa.
+A primeira correção recortou a boca: tirou a chapa acima do braço de cima, deixou um lábio
+em meia-lua embaixo, alargou o rasgo e afinou os braços para 0,75 a 1,0 mm. Ficou sem
+ilhas, mas a boca virou um punhado de garras finas: frágil, cobrindo menos a junta e com uma
+cara que não inspira confiança. Foi desfeita.
 
-Desenhos testados nesta rodada:
+### A correção que ficou: girar a fenda e o rasgo, nada mais
 
-| tamanho | desenho | aperto (mm) | força por braço (N) | deformação máx. (%) | entre camadas (%) |
-|---|---|---|---|---|---|
-| média | fenda inclinada, braço único | 0,35 | 2,8 | 1,37 | 1,10 |
-| média | fenda inclinada, braço reto ao longo do elo | 0,35 | 22 | 4,97 | 3,60 |
-| média | **fenda inclinada, dois braços de 0,80 mm (versão atual)** | **0,30** | **5,1** | **1,19** | **0,97** |
-| pequena | **idem, braços de 0,75 mm** | **0,25** | **3,4** | **1,26** | **1,04** |
-| grande | **idem, braços de 1,00 mm** | **0,40** | **8,5** | **1,20** | **0,97** |
+A boca redonda continua inteira, com o mesmo anel em C de dois braços da 2ª versão. Só
+mudam duas coisas:
 
-- O braço único imprime bem, mas segura uns 40 % menos e força mais as camadas.
-- O braço reto é curto demais dentro da boca redonda: deformaria 5 % e quebraria.
-- Com os **dois braços**, a força do clique é igual ou maior que a da 2ª versão, com
-  deformação máxima menor. O preço é a deformação entre camadas, que sobe de 0,7 para cerca
-  de 1 %, porque o braço de cima dobra mais na vertical. Em PETG isso tem folga; em PLA use o
-  aperto "Suave".
+- **A fenda e o rasgo em arco giram juntos para cima**, em volta do pino. Giram até o canto
+  onde a fenda encontra o furo ficar no topo do furo, sempre dentro do batente da esquerda,
+  que é o lado que dobra mais: uns 33° a 38°, conforme o tamanho. Com isso:
+  - o lábio acima da fenda nasce do arco em cima do furo, em vez de começar no ar;
+  - a raiz do anel fica do lado oposto à fenda, embaixo e atrás, e o fundo do braço de baixo
+    passa a nascer da raiz (fica no máximo 0,06 mm abaixo dela).
+- **Um cantinho da chapa, na frente da boca do rasgo, é cortado reto** na altura do topo do
+  rasgo, uns 0,5 mm² por chapa. Ali a chapa formava um "vale" entre o rasgo e a fenda que
+  começaria no ar; cortado, vira uma borda curta que sai da chapa de trás.
 
-Resultado da auditoria de impressão (corrente média):
+Resultado da auditoria (corrente média):
 
 | peça | ilhas antes | ilhas agora |
 |---|---|---|
@@ -116,22 +109,38 @@ Resultado da auditoria de impressão (corrente média):
 | ponta fixa | 0 | 0 |
 | ponta do cubo | 0 | 0 |
 
-A ponta fixa imprime em pé, sobre o bloco dos parafusos, e por isso já saía sem ilhas: a
-fenda reta dela ficava quase na vertical. O clique novo dela segue a mesma ideia: a fenda
-aponta o mais perto possível do "para cima" dela, uns 14° para o lado do batente menor. Usar
-nela a fenda inclinada do elo criaria 4 ilhas.
+A ponta fixa imprime em pé, sobre o bloco dos parafusos. A fenda dela fica quase na
+vertical, então ela não precisou mudar.
 
-Os testes do site (`tests/`) refazem essa verificação de ilhas a cada mudança e conferem que
+Mecânica do mesmo clique, reto e girado:
+
+| tamanho | fenda | aperto (mm) | força por braço (N) | deformação máx. (%) | entre camadas (%) |
+|---|---|---|---|---|---|
+| pequena | reta (2ª versão) | 0,29 | 2,8 | 1,17 | 0,61 |
+| pequena | **girada 33°** | 0,29 | 3,5 | 1,24 | 0,93 |
+| média | reta (2ª versão) | 0,35 | 3,3 | 1,23 | 0,66 |
+| média | **girada 38°** | 0,35 | 3,7 | 1,23 | 0,97 |
+| grande | reta (2ª versão) | 0,47 | 4,2 | 1,22 | 0,93 |
+| grande | **girada 36°** | 0,47 | 4,9 | 1,36 | 1,08 |
+
+- **Força e deformação máxima quase iguais.**
+- **A deformação entre camadas sobe** de ~0,65 % para ~0,95 %: girado, o trecho do anel que
+  mais dobra fica mais em pé na impressão.
+- Em PETG isso tem folga; em PLA use o aperto "Suave".
+
+Também testei, com a fenda inclinada, um braço só (imprime bem, mas segura uns 40 % menos e
+força mais as camadas) e um braço reto ao longo do elo (curto demais dentro da boca:
+deformaria 5 %).
+
+Os testes do site (`tests/`) refazem a verificação de ilhas a cada mudança e conferem que
 cada peça sai como um sólido válido.
 
 ## Arredondamentos no clique
 
-- **Na ponta do braço de cima**, que é onde o pino começa a empurrar: um raio no canto
-  vivo, que o pino rasparia.
-- **Na quina da frente do lábio de baixo.**
-- **A entrada da fenda se alarga depois dos braços.** O pino entra guiado e só aperta entre os
-  dois braços.
-- **As pontas dos rasgos são redondas**, o que equivale a um raio na raiz de cada braço.
+- **Nas pontas dos dois braços**, onde o pino começa a empurrar: um raio no canto vivo, que
+  o pino rasparia.
+- **Nas duas quinas de fora da entrada**, em cima e embaixo.
+- **As pontas do rasgo são redondas**, o que equivale a um raio na raiz de cada braço.
 - **Ficam vivos os dois cantos onde a fenda encontra o furo.** São eles que seguram o pino:
   arredondar ali diminui a força para soltar.
 
@@ -142,11 +151,8 @@ entra chanfro de 45°, como na borda de cima das janelas das pontas, que imprime
 
 Dobre o elo novo para o lado que dobra mais (o batente maior), quase até encostar, e empurre
 o pino para dentro da boca do elo anterior. O pino entra no sentido da fenda e dá o clique.
-Depois a junta gira livre entre os dois batentes.
-
-Na corrente reta, puxada, o pino é puxado uns 35° fora do eixo da fenda e encosta no canto
-de baixo dela, não no meio da passagem. Pela geometria isso tende a segurar mais do que a
-fenda reta da 1ª versão, mas essa força não foi calculada.
+Depois a junta gira livre entre os dois batentes. Na ponta fixa a fenda é reta: empurre o
+primeiro elo reto.
 
 ## Limitações
 
@@ -154,8 +160,8 @@ fenda reta da 1ª versão, mas essa força não foi calculada.
   separação "ao longo / entre camadas". Serve para comparar desenhos, não para prever a força
   exata.
 - A auditoria de ilhas não vê ponte nem queda de material: só diz se algo começa no ar. Os
-  balanços que sobram (embaixo do braço de baixo, sobre o rasgo largo, e nos pinos deitados)
-  são curtos e não precisam de suporte.
+  balanços que sobram (o fundo do braço de baixo sobre o rasgo, a parte de baixo da boca
+  redonda e os pinos deitados) são curtos e não precisam de suporte.
 - O teste do clique impresso é o que decide.
 
 [fictiv]: https://www.fictiv.com/articles/how-to-design-snap-fit-components

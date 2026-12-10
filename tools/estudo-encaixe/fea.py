@@ -56,8 +56,9 @@ def fork(d, armW, root, slit=0.6, slot=0.7):
     return unary_union(parts)
 
 def mesh(poly, max_area):
-    poly = poly.simplify(2e-4, preserve_topology=True)  # drops repeated points (Triangle crashes on them)
-    polys = list(poly.geoms) if isinstance(poly, MultiPolygon) else [poly]
+    # drop slivers and repeated points left by the booleans (Triangle chokes on them)
+    poly = poly.buffer(-0.003, join_style=2).buffer(0.003, join_style=2).simplify(2e-3, preserve_topology=True)
+    polys = [g for g in (poly.geoms if isinstance(poly, MultiPolygon) else [poly]) if g.area > 1e-3]
     V, S, H = [], [], []
     for pg in polys:
         for ring in [pg.exterior, *pg.interiors]:
@@ -308,3 +309,39 @@ def design_v6(d, interf, armW, root_half_deg=45.0, wide=1.2, slotW=0.8, beta_deg
     lo_slot = unary_union([lo_band, circ(slotW / 2, rm * math.cos(math.radians(lo_end)), rm * math.sin(math.radians(lo_end)))])
     poly = plate.difference(unary_union([keyhole_v3(d, h, b), up_slot, lo_slot]))
     return poly, h, b, r0
+
+
+def design_v7(d, interf, armW, beta_deg=None):
+    """The published C ring with its round end kept whole, keyhole and arc slot turned
+    up by beta about the pin, plus the small corner cut flush with the top of the slot
+    in front of its mouth (so nothing starts in mid-air when printed on its side)."""
+    from shapely import affinity
+    pin = d['pinR']
+    h = (2 * pin - interf) / 2
+    gamma = math.degrees(math.asin(min(1.0, h / d['holeR'])))
+    beta = beta_deg if beta_deg is not None else min(90 - gamma, math.degrees(d['alphaL']) - 2)
+    b = math.radians(beta)
+    base, *_ = plate_base(d)
+    cut = affinity.rotate(unary_union([keyhole(d, h), c_ring(d, armW)]), beta, origin=(0, 0))
+    # corner in front of the slot mouth, cut flush with the slot top (y = r1)
+    r1 = d['holeR'] + armW + 0.8
+    neck = d['holeR'] + 0.8
+    ent = pin + 0.4
+    slope = (ent - h) / (d['Rf'] + 0.6 - neck)
+    up = [rot_pt(0, h, b), rot_pt(neck, h, b), rot_pt(d['Rf'] + 2, h + slope * (d['Rf'] + 2 - neck), b)]
+    def cross_r(line, r):
+        for (ax, ay), (bx, by) in zip(line, line[1:]):
+            dx, dy = bx - ax, by - ay
+            A = dx * dx + dy * dy; B = 2 * (ax * dx + ay * dy); C = ax * ax + ay * ay - r * r
+            disc = B * B - 4 * A * C
+            if disc < 0: continue
+            s = (-B + math.sqrt(disc)) / (2 * A)
+            if 0 <= s <= 1: return (ax + s * dx, ay + s * dy)
+    def at_y(line, y):
+        for (ax, ay), (bx, by) in zip(line, line[1:]):
+            if (ay - y) * (by - y) <= 0 and ay != by: return (ax + (y - ay) / (by - ay) * (bx - ax), y)
+    c, l = cross_r(up, r1), at_y(up, r1)
+    if c and l and c[1] < r1:
+        cut = unary_union([cut, Polygon([(0, r1), l, c])])
+    poly = base.difference(cut)
+    return poly, h, b, d['holeR'] + armW

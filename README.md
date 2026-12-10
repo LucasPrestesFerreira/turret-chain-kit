@@ -69,18 +69,18 @@ Bambu Studio, OrcaSlicer e PrusaSlicer abrem STEP direto.
 ### O encaixe com clique
 
 O pino de cada elo entra pela fenda da boca do elo anterior. A fenda é mais estreita que o
-pino (0,2 a 0,5 mm, conforme o tamanho e o aperto escolhido). Em volta do furo, dois rasgos
-soltam um anel com dois braços finos, que abrem quando o pino passa e fecham atrás dele.
+pino (0,2 a 0,6 mm, conforme o tamanho e o aperto escolhido). Em volta do furo, um rasgo em
+arco solta um anel com dois braços, que abrem quando o pino passa e fecham atrás dele.
 Depois do clique o pino gira folgado no furo, com 0,2 mm de folga no raio, e nada fica
 forçado. Não há chapa para dobrar nem pino para cortar.
 
-A fenda é **inclinada para o lado que dobra mais** (uns 33° a 49°, sempre dentro do
-batente). Assim o elo, impresso deitado de lado, não tem nada começando no ar, e o fatiador
-não pede suporte. Para montar, dobre o elo novo para esse lado, quase até o batente, e
-empurre.
+A fenda e o rasgo são **girados para o lado que dobra mais** (uns 33° a 38°, sempre dentro
+do batente). A boca continua redonda e inteira. Assim o elo, impresso deitado de lado, não
+tem nada começando no ar, e o fatiador não pede suporte. Para montar, dobre o elo novo para
+esse lado, quase até o batente, e empurre.
 
 Esse desenho saiu de um [estudo com elementos finitos e fatiamento](tools/estudo-encaixe/README.md)
-que comparou oito formas de encaixe, pela força do clique e pelo jeito de imprimir. Como cada
+que comparou várias formas de encaixe, pela força do clique e pelo jeito de imprimir. Como cada
 impressora erra um pouco diferente, o site tem o **teste do clique**: 3 elos com aperto
 suave, normal e firme (1, 2 e 3 pontos em cima). Imprima ele primeiro e escolha o aperto em
 "Aperto do clique".
@@ -111,16 +111,15 @@ O resto (espessuras, folgas do pino, aperto do clique, parafusos) usa valores pa
   no cubo, e o da parede tem folga de 0,3 mm.
 - **Nenhuma peça precisa de suporte.**
   - **Os elos imprimem deitados de lado.** As chapas ficam em pé e o pino sai na horizontal,
-    curto. O clique foi desenhado para essa posição: fenda inclinada e anel preso do lado
-    oposto, assim os braços nascem da raiz e sobem. O rasgo embaixo do braço de baixo é mais
-    largo, e a língua e a boca redonda são cortadas a 45° onde ficariam no ar.
-  - **As pontas imprimem em pé**, sobre o bloco dos parafusos. A fenda da ponta fixa aponta
-    para cima dela.
+    curto. O clique foi ajustado para essa posição: a fenda e o rasgo giram para cima, e um
+    cantinho em frente à boca do rasgo é cortado reto. Assim os braços nascem da raiz e o
+    lábio em cima da fenda nasce do arco do furo.
+  - **As pontas imprimem em pé**, sobre o bloco dos parafusos. A fenda da ponta fixa fica
+    quase na vertical e é reta.
   - **Os testes fatiam essas peças** e falham se algo começar no ar.
 - **Arredondado só onde ajuda.**
-  - **No clique:** a ponta do braço de cima, por onde o pino começa a entrar; a quina do
-    lábio de baixo; e as pontas dos rasgos, que são a raiz dos braços. A entrada da fenda se
-    alarga depois dos braços, para o pino entrar guiado.
+  - **No clique:** as pontas dos dois braços, por onde o pino começa a empurrar; as duas
+    quinas de fora da entrada; e as pontas do rasgo, que são a raiz dos braços.
   - **Nos fios:** os degraus por onde eles passam em cada junta e as bordas das janelas de
     saída.
   - **No resto:** os cantos entre as orelhas e a parede, onde os parafusos apertam, e as
@@ -149,8 +148,8 @@ O resto (espessuras, folgas do pino, aperto do clique, parafusos) usa valores pa
 2. Passe os fios por dentro dos elos, como contas num colar, todos virados para o mesmo lado.
 3. Comece pela ponta fixa: empurre o pino do primeiro elo na boca dela até dar o clique, e assim
    por diante. Cada elo novo entra **dobrado para o lado que dobra mais**, quase até o batente,
-   empurrado no sentido dele. Na ponta fixa a fenda aponta um pouco para o outro lado: siga a
-   fenda. Termine encaixando a ponta do cubo no último elo.
+   empurrado no sentido dele. Na ponta fixa a fenda é reta: o primeiro elo entra reto.
+   Termine encaixando a ponta do cubo no último elo.
 4. Parafuse a ponta fixa na parede da base (2 × M3 × 8 por fora) e a ponta do cubo no cubo
    (2 × M3 × 8 por dentro). Os fios saem pela janela da parede e entram pela janela do cubo.
 5. Deixe a torre no meio do curso (θ = 0) e feche a tampa. Os parafusos longos atravessam

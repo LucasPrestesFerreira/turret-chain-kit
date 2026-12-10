@@ -1,31 +1,8 @@
 // One chain link, the same for the whole chain: male end (pin) at x = 0, female end
 // (keyhole) at x = p. See joint.js for the frame and how the snap works.
 
-import { hexagon, maleEnd, joggle, outerPlates, snapRegion, snapCut, snapCorners, wallStrips, levels } from './joint.js';
+import { hexagon, maleEnd, joggle, outerPlates, snapCut, snapCorners, wallStrips, levels } from './joint.js';
 import { filletEdges, inPlaneZ, isVertical, edgePoints } from './cad.js';
-
-/**
- * Rounds the two outside corners of the throat mouth on both plates: the tip of the
- * upper arm, where the pin starts pushing it (a lead-in instead of a sharp corner
- * that the pin would shave), and the front corner of the lower lip. The corners where
- * the throat meets the hole stay sharp: they are what holds the pin in.
- */
-function snapMouthPick(d, px) {
-  const { armTip, lipFront } = snapCorners(d, px);
-  const near = (m, q) => Math.hypot(m.x - q[0], m.y - q[1]) < 0.02;
-  const armR = Math.min(0.5, 0.45 * d.armW);
-  return (e) => {
-    if (!isVertical(e)) return 0;
-    const { m } = edgePoints(e);
-    if (near(m, armTip)) return armR;
-    if (near(m, lipFront)) return 0.6;
-    return 0;
-  };
-}
-
-export function roundSnapMouth(shape, d, px) {
-  return filletEdges(shape, snapMouthPick(d, px));
-}
 
 /** Radius of the rounded steps the cables slide over at each joint. */
 export const CABLE_EDGE_R = 0.6;
@@ -49,6 +26,29 @@ export function roundCableSteps(shape, d, options) {
   return filletEdges(shape, cableStepPick(d, options));
 }
 
+/**
+ * The click's rounded corners, on both plates: the tips of the two arms and the outer
+ * corners of the entrance, which the pin rides over on its way in (a smooth lead-in
+ * instead of corners it would shave). The two corners where the throat meets the hole
+ * stay sharp: they are what holds the pin in.
+ */
+function snapMouthPick(d, px, tilt) {
+  const { armTips, entrance } = snapCorners(d, px, tilt);
+  const near = (m, list) => list.some((q) => Math.hypot(m.x - q[0], m.y - q[1]) < 0.02);
+  const tipR = Math.min(0.35, 0.3 * d.armW);
+  return (e) => {
+    if (!isVertical(e)) return 0;
+    const { m } = edgePoints(e);
+    if (near(m, armTips)) return tipR;
+    if (near(m, entrance)) return 0.5;
+    return 0;
+  };
+}
+
+export function roundSnapMouth(shape, d, px, tilt = 0) {
+  return filletEdges(shape, snapMouthPick(d, px, tilt));
+}
+
 export function buildLink(cad, d) {
   const { p, Rf, xJoggle } = d;
   const L = levels(d);
@@ -56,9 +56,9 @@ export function buildLink(cad, d) {
 
   const plate = hex
     .intersect(cad.rect(xJoggle - 1.5, -d.hw - 1, p + 1, d.hw + 1))
-    .fuse(snapRegion(cad, d, p))
+    .fuse(cad.circle(Rf, p, 0))
     .cut(cad.circle(Rf + 0.3, 0, 0))
-    .cut(snapCut(cad, d, p));
+    .cut(snapCut(cad, d, p, d.throatTilt));
   const walls = hex.intersect(wallStrips(cad, d, xJoggle, p + 1));
 
   const body = cad.union([
@@ -69,9 +69,9 @@ export function buildLink(cad, d) {
   ]);
   // both roundings in one pass (faster); one at a time if that fails
   const cable = cableStepPick(d);
-  const mouth = snapMouthPick(d, p);
+  const mouth = snapMouthPick(d, p, d.throatTilt);
   const once = filletEdges(body, (e) => cable(e) || mouth(e));
-  return once !== body ? once : roundSnapMouth(roundCableSteps(body, d), d, p);
+  return once !== body ? once : roundSnapMouth(roundCableSteps(body, d), d, p, d.throatTilt);
 }
 
 /**

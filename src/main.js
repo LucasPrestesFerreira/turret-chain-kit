@@ -422,7 +422,7 @@ function readme(d, massG) {
     '  1. Passe os fios por dentro dos elos, como contas num colar, todos virados para o mesmo lado.',
     '  2. Empurre o pino de um elo na boca do elo da frente (a que tem a fenda) até dar o clique.',
     '     A fenda é inclinada: dobre o elo novo para o lado que dobra mais, quase até o batente,',
-    '     e empurre no sentido dele. Na ponta fixa, siga a direção da fenda dela.',
+    '     e empurre no sentido dele. Na ponta fixa a fenda é reta: empurre o primeiro elo reto.',
     '     Comece pela ponta fixa e termine na ponta do cubo.',
     '  3. Parafuse a ponta fixa na parede da base e a ponta do cubo no cubo (parafusos por dentro).',
     '  4. Saia com os fios pelas janelas: na parede da base e para dentro do cubo.',

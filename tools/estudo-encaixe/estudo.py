@@ -12,7 +12,7 @@ from shapely.ops import unary_union
 import fea
 
 # fraction of the pin radius by which the throat is narrower than the pin ("Normal")
-NORMAL = 0.19
+NORMAL = 0.22
 
 
 def keep_held(poly, d):
@@ -59,8 +59,7 @@ def run(size, label, build, interf):
 def cases(size):
     d = fea.DIMS[size]
     old_arm = min(1.8, max(1.1, 0.33 * (d['Rf'] - d['holeR'])))
-    mid_arm = min(1.5, max(0.9, 0.24 * (d['Rf'] - d['holeR'])))
-    new_arm = min(1.0, max(0.75, 0.19 * (d['Rf'] - d['holeR'])))
+    arm = min(1.5, max(0.9, 0.24 * (d['Rf'] - d['holeR'])))
     normal = round(NORMAL * d['pinR'], 3)
     out = []
     if size == 'medium':
@@ -68,18 +67,13 @@ def cases(size):
             ('1. furo com fenda, sem alívio', flat_throat(None, 0.25), 0.25),
             ('1. garfo reto (braços 1,6, raiz 2,8)', flat_throat(lambda d: fea.fork(d, 1.6, 2.8), 0.4), 0.4),
             ('1. braço único (1,39)', flat_throat(lambda d: fea.one_arm(d, 1.39, 140, 235), 0.25, asym=True), 0.25),
-        ]
-    out += [
-        (f'1. anel em C, braço {old_arm:.2f} (1ª versão)', flat_throat(lambda d, a=old_arm: fea.c_ring(d, a), 0.25), 0.25),
-        (f'1. anel em C, braço {mid_arm:.2f} (2ª versão)', flat_throat(lambda d, a=mid_arm: fea.c_ring(d, a), 0.35), 0.35),
-    ]
-    if size == 'medium':
-        out += [
+            (f'1. anel em C, braço {old_arm:.2f} (1ª versão)', flat_throat(lambda d, a=old_arm: fea.c_ring(d, a), 0.25), 0.25),
             ('2. fenda inclinada, braço único 1,0', tilted(fea.design_v3, 0.35, 1.0, 245, asym=True), 0.35),
             ('2. fenda inclinada, braço reto 1,2', tilted(fea.design_v5, 0.35, 1.2, 3.0, asym=True), 0.35),
         ]
     out += [
-        (f'2. fenda inclinada, dois braços {new_arm:.2f} (versão nova)', tilted(fea.design_v6, normal, new_arm, 40), normal),
+        (f'1. anel em C, braço {arm:.2f}, fenda reta (2ª versão)', tilted(fea.design_v7, normal, arm, 0), normal),
+        (f'2. o mesmo anel girado para cima (versão atual)', tilted(fea.design_v7, normal, arm), normal),
     ]
     return out
 

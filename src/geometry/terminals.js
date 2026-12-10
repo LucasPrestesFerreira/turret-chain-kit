@@ -7,9 +7,9 @@
 //
 // Built in the frame of its pin (see joint.js): x along the chain, y to the left.
 
-import { levels, maleEnd, joggle, outerPlates, snapRegion, snapCut, snapForUp, wedgeBack, wedgeFront } from './joint.js';
+import { levels, maleEnd, joggle, outerPlates, snapCut, wedgeBack, wedgeFront } from './joint.js';
 import { filletEdges, chamferEdges, isVertical, edgePoints } from './cad.js';
-import { roundCableSteps, roundSnapMouth } from './link.js';
+import { roundCableSteps } from './link.js';
 
 const HALF_PI = Math.PI / 2;
 
@@ -50,16 +50,16 @@ export function buildFixedTerminal(cad, d) {
   const behind = wedgeBack(cad, d, 0, -2 * d.anchorLen, -2 * hw, 2 * hw);
   const body = cad.sector(0, cy, rIn, rOut, ang(d.anchorLen), -HALF_PI + 0.01).intersect(behind);
 
-  // the terminal prints standing on its screw block, so its click faces that "up"
-  const ds = snapForUp(d, printUpAngle(d, 'fixed'));
-  const plate = body.fuse(snapRegion(cad, ds, 0)).cut(snapCut(cad, ds, 0));
+  // Standing on its screw block to print, the throat points (nearly) up: the click
+  // prints without anything in mid-air as it is.
+  const plate = body.fuse(cad.circle(d.Rf, 0, 0)).cut(snapCut(cad, d, 0));
   const cavity = cad.sector(0, cy, Ro - hw + tw, Ro + hw - tw, ang(lay.block[0]), -HALF_PI + 0.5);
   const walls = body.cut(cavity);
   let solid = cad.union([...outerPlates(cad, d, plate), walls.prism(L.outerBottom[0], L.outerTop[1])]);
 
   const win = cad.sector(0, cy, Ro, rOut + 2, ang(lay.window[1]), ang(lay.window[0])).prism(t, H - t);
   const pilots = lay.screws.map((s) => radialHole(cad, [0, cy], ang(s), rOut + 1, -9, d.params.terminalScrewPilot / 2, H / 2));
-  const cut = roundSnapMouth(cad.subtract(solid, [win, ...pilots]), ds, 0);
+  const cut = cad.subtract(solid, [win, ...pilots]);
   // printed standing on the screw block: the window side nearer the pin is on top
   return roundWindow(cut, [0, cy], { top: ang(lay.window[0]), bottom: ang(lay.window[1]) }, Ro + hw - tw, rOut);
 }

@@ -32,30 +32,32 @@ function overlap(R, a, b) {
 }
 
 /**
- * Pieces of the part, in print orientation, that start in mid-air: a slab of the
- * part with nothing under it in the slab below. These are what a slicer would want
- * supports for.
+ * Pieces of the part, in print orientation, that start in mid-air, found the way a
+ * slicer does: the part is cut at the middle of each 0.2 mm layer, and a piece of a
+ * layer that rests on nothing of the layer below — allowing the usual 45°, one layer
+ * height sideways — is an island. These are what a slicer would want supports for.
  */
-function islands(R, shape, layer = 0.25) {
+function islands(R, shape, layer = 0.2) {
   const [mn, mx] = shape.boundingBox.bounds;
-  const slab = (z0, z1) => R.makeBox([mn[0] - 1, mn[1] - 1, z0], [mx[0] + 1, mx[1] + 1, z1]);
+  const thin = 0.02;
   const cut = (z) => {
     try {
-      return shape.intersect(slab(z, z + layer));
+      return shape.intersect(R.makeBox([mn[0] - 1, mn[1] - 1, z], [mx[0] + 1, mx[1] + 1, z + thin]));
     } catch {
       return null;
     }
   };
+  const sideways = [[0, 0], [layer, 0], [-layer, 0], [0, layer], [0, -layer]];
   const found = [];
-  let below = cut(0);
-  for (let z = layer; z < mx[2] - 1e-6; z += layer) {
+  let below = null;
+  for (let z = layer / 2; z < mx[2] - 1e-6; z += layer) {
     const cur = cut(z);
     if (cur && below) {
-      const under = below.clone().translate([0, 0, layer]);
+      const under = sideways.map(([dx, dy]) => below.clone().translate([dx, dy, layer]));
       for (const raw of R.iterTopo(cur.wrapped, 'solid')) {
         const piece = R.cast(raw);
-        if (R.measureVolume(piece) < 0.003) continue;
-        if (overlap(R, piece, under) < 1e-4) found.push(`z=${z.toFixed(2)}`);
+        if (R.measureVolume(piece) < 0.03 * thin) continue; // under 0.03 mm²
+        if (!under.some((u) => overlap(R, piece, u) > 1e-7)) found.push(`z=${z.toFixed(2)}`);
       }
     }
     below = cur;
