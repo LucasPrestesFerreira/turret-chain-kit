@@ -1,17 +1,18 @@
-// Design calculations: radii, joint angles, number of links, turret range and checks.
-// Everything in mm and radians (the interface shows degrees).
+// Design calculations: link, joint and click sizes, pin circles, stops, number of
+// links, turret range and checks. Everything in mm and radians (the page shows
+// degrees). The sizes come from sizing.js; the page's limits (limits.js) keep the
+// inputs where every check below passes, and the tests make sure of it.
 //
 // Channel layout (top view): the hub (radius rHub) turns with the turret, the wall
 // (inner radius RWall) is fixed. The chain's centre line wraps the hub at Ri, runs
 // along the wall at Ro and turns back through a U of radius RU in between.
 
 import { solvePose } from './path.js';
-import { CLICK_FITS } from './config.js';
+import { RULES } from './config.js';
+import { DEG, section, clickOf, screwSeat, turnLimits, stopMaxFor } from './sizing.js';
+import { fmt } from './format.js';
 
-export const DEG = Math.PI / 180;
-
-export const fmt = (v, d = 1) =>
-  Number.isFinite(v) ? v.toLocaleString('pt-BR', { maximumFractionDigits: d, minimumFractionDigits: 0 }) : '–';
+export { DEG, fmt };
 
 function constraintsOk(d, g, pose) {
   if (!pose.ok) return false;
@@ -71,202 +72,107 @@ function findRange(d, g) {
   return { ok: hi > lo, lo, hi };
 }
 
-/** All derived values and checks for a resolved parameter set. */
+/** All derived values and checks for a resolved parameter set (core/params.js). */
 export function computeDesign(P) {
   const issues = [];
   const issue = (level, code, text) => issues.push({ level, code, text });
 
-  const rHub = P.hubDiameter / 2;
-  const RWall = P.wallDiameter / 2;
-  const W = P.chainWidth;
-  const H = P.chainHeight;
-  const p = P.pitch;
-  const t = P.plateThickness;
-  const tw = P.chainWallThickness;
-  const c = P.jointGap;
+  const cs = section(P);
+  const click = clickOf(cs, P.clickFit);
+  const seat = screwSeat(P.screw, P.screwHead);
+  const turn = turnLimits(cs, seat, P.innerDiameter, P.bendRadius);
+  const { p, Ri, Ro, RU, alphaL, alphaR } = turn;
+  const { W } = cs;
 
-  // Pin circles. A straight link between two pins on the hub circle cuts the chord, so
-  // the inner pin circle is pushed out until the middle of each link clears the hub.
-  const radialClear = 0.3;
-  const Ri = Math.sqrt((rHub + W / 2 + radialClear) ** 2 + (p / 2) ** 2);
-  const Ro = RWall - W / 2 - radialClear;
-  const RU = (Ro - Ri) / 2;
-  const Rm = (Ro + Ri) / 2;
-
-  const channelOk = RWall > rHub + 2 && RU > W / 2 + 0.5;
-  if (RWall <= rHub + 2) issue('error', 'walls', 'O diâmetro da parede precisa ser maior que o do cubo.');
-  else if (RU <= W / 2 + 0.5) {
-    issue(
-      'error',
-      'channel',
-      `O canal (${fmt(RWall - rHub)} mm entre cubo e parede) é estreito demais para uma corrente de ${fmt(W)} mm. ` +
-        'Aumente o diâmetro da parede, diminua o do cubo ou escolha uma corrente menor: o espaço entre os dois precisa ter pelo menos 3× a largura da corrente.',
-    );
-  } else if (RU < W) {
-    issue('warn', 'channel-tight', `A curva da corrente ficou apertada. O ideal é o espaço entre cubo e parede ter pelo menos 3× a largura da corrente (${fmt(3 * W)} mm).`);
+  // The page never offers values that fail these; they guard the generator.
+  const stopMax = stopMaxFor(cs, p);
+  if (!cs.ok) issue('error', 'joint', 'A corrente é pequena demais para o encaixe: aumente a largura interna.');
+  if (alphaL > stopMax + 0.01 * DEG) {
+    issue('error', 'bend', `Raio de curvatura pequeno demais: cada junta precisaria dobrar ${fmt(alphaL / DEG, 0)}° (no máximo ${fmt(stopMax / DEG, 0)}°).`);
   }
-
-  // Bend per joint needed in the U, around the hub and along the wall.
-  const margin = P.stopMarginDeg * DEG;
-  const alphaU = RU > 0 && p < 2 * RU ? 2 * Math.asin(p / (2 * RU)) : NaN;
-  const alphaHub = 2 * Math.asin(Math.min(1, p / (2 * Ri)));
-  const alphaWall = 2 * Math.asin(Math.min(1, p / (2 * Ro)));
-  // With a channel that is too narrow, the messages below are only consequences of it.
-  if (channelOk && (!Number.isFinite(alphaU) || p > 1.9 * RU)) {
-    issue('error', 'pitch-u', `Os elos são compridos demais para a curva da corrente. Escolha uma corrente menor ou aumente a parede.`);
+  if (alphaR > stopMax + 0.01 * DEG) {
+    issue('error', 'hub', `Diâmetro interno pequeno demais: cada junta precisaria dobrar ${fmt(alphaR / DEG, 0)}° em volta do cubo (no máximo ${fmt(stopMax / DEG, 0)}°).`);
   }
-  const alphaL = (Number.isFinite(alphaU) ? alphaU : Math.PI / 2) + margin;
-  const alphaR = alphaHub + margin;
-  const bendOk = channelOk && !issues.some((i) => i.code === 'pitch-u');
-  if (bendOk && alphaL > 80 * DEG) issue('error', 'angle', `Cada junta precisaria dobrar ${fmt(alphaL / DEG, 0)}°. Escolha uma corrente menor ou aumente a parede.`);
+  if (p > RULES.maxPitchPerWidth * W + 1e-6) issue('error', 'pitch', 'Raio de curvatura grande demais para esta corrente: os elos ficariam compridos demais.');
+  if (!(turn.Awrap > 0 && turn.Bwrap > 0 && turn.geomMax > 0)) issue('error', 'channel', 'Não sobra espaço para a corrente girar: aumente o diâmetro interno.');
+  const arcMax = RULES.endArcMaxDeg * DEG + 1e-9;
+  if (turn.layH.length / Ri > arcMax || turn.layF.length / Ro > arcMax) {
+    issue('error', 'end-arc', 'Diâmetro interno pequeno demais: a ponta do cubo daria quase a volta nele e não imprime em pé.');
+  }
 
   // The side walls stop short of each pin by the miter that makes the stop.
   const eL = Math.tan(alphaL / 2);
   const eR = Math.tan(alphaR / 2);
   const wallLenL = p - W * eL;
   const wallLenR = p - W * eR;
-  const sideGapL = W * eL;
-  const sideGapR = W * eR;
-  const coverageL = Math.max(0, wallLenL / p);
-  const coverageR = Math.max(0, wallLenR / p);
-  if (!bendOk || alphaL > 80 * DEG) {
-    // already reported
-  } else if (wallLenL < 1.2) {
-    issue(
-      'error',
-      'wall-short',
-      `As laterais dos elos ficariam curtas demais. Escolha uma corrente menor ou aumente a parede.`,
-    );
-  } else if (coverageL < 0.4) {
-    issue(
-      'warn',
-      'coverage',
-      `Ficam vãos de ${fmt(sideGapL)} mm entre as laterais dos elos. Fio solto e fino pode escapar: use capa trançada nos fios ou aumente a parede.`,
-    );
+  const coverageL = wallLenL / p;
+  const coverageR = wallLenR / p;
+  if (Math.min(coverageL, coverageR) < RULES.coverageMin - 1e-6) {
+    issue('warn', 'coverage', `Ficam vãos de ${fmt(W * Math.max(eL, eR))} mm entre as laterais dos elos.`);
   }
 
-  // Joint. The back of each link (male end) sits between the plates of the link
-  // before it and carries a printed pin on the top and bottom plates; the front
-  // (female end) has a round end of radius Rf with a keyhole that the pin clicks into.
-  const hw = W / 2;
-  const Rf = hw;
-  // where the walls go from the inner levels (male end) to full height (female end):
-  // far enough that the round end of the link before never touches them
-  const xJoggle = Math.sqrt((Rf + 0.3) ** 2 - (hw - tw) ** 2) + 0.2;
-  // the tongue stays inside the walls and clear of the joggle of the next link
-  const tongueR = Math.min(hw - tw - 0.6, 0.42 * p, p - xJoggle - 1.4);
-  const pinR = Math.min(2.2, Math.max(1.3, 0.42 * tongueR));
-  const holeR = pinR + P.pinClearance;
-  const interference = P.pinInterference > 0 ? P.pinInterference : (CLICK_FITS[P.clickFit] ?? CLICK_FITS.normal).share * pinR;
-  const throat = 2 * pinR - interference;
-  const xMale = Math.min(xJoggle + 1, p - tongueR - 0.4);
-  // The ring around the hole is cut free by an arc slot so its two arms flex open
-  // when the pin passes the narrow throat (the click) and close behind it. Thin arms
-  // with more interference: the click depends less on the printer's accuracy for
-  // the same strain (see tools/estudo-encaixe).
-  const armW = Math.min(1.5, Math.max(0.9, 0.24 * (Rf - holeR)));
-  const reliefW = 0.8;
-  const reliefR = holeR + armW;
+  // Joint and click at this pitch (see geometry/joint.js).
+  const tongueR = Math.min(cs.tongueR, 0.42 * p, p - cs.xJoggle - cs.jl - cs.tjc);
+  const xMale = Math.min(cs.xJoggle + cs.jl, p - tongueR - cs.tjc);
   // The link prints lying on its right side (y up). The whole keyhole and its arc
   // slot are turned up by throatTilt so the corner where the throat meets the hole
   // sits at the top of the hole: the lip above the throat then grows out of the arch
-  // over the hole instead of starting in mid-air. The tilt stays inside the left stop,
-  // so the next link can still be pushed in along the throat.
-  const cornerAngle = Math.asin(Math.min(1, throat / 2 / holeR));
-  const throatTilt = Math.max(0, Math.min(Math.PI / 2 - cornerAngle, alphaL - 2 * DEG));
-  if (xMale < xJoggle + 0.3 || tongueR - pinR < 1 || reliefR + reliefW > Rf - 1) {
-    issue('error', 'joint', 'Os elos ficariam curtos demais para o encaixe. Escolha outro tamanho de corrente.');
+  // over the hole instead of starting in mid-air. The tilt stays inside the left
+  // stop, so the next link can still be pushed in along the throat; the pitch is
+  // chosen so the stop always allows it (sizing.js).
+  const throatTilt = Math.max(0, Math.min(click.tiltFull, alphaL - 2 * DEG));
+  // The lower arm, below the hole in print, runs from its root round to the throat.
+  // If its slot ran far past straight down, the bottom of the arm would sag below
+  // its root, in mid-air; on big links that is more than a layer, so the slot stops
+  // where the sag is at most 0.1 mm (small links keep the full 140°).
+  const sag = Math.acos(Math.max(-1, 1 - 0.1 / cs.reliefR));
+  const slotLow = Math.min((140 * Math.PI) / 180, Math.PI / 2 + throatTilt + sag);
+  if (xMale < cs.xJoggle + 0.3 * cs.cl || tongueR - cs.pinR < 1 - 1e-9) {
+    issue('error', 'joint', 'Os elos ficariam curtos demais para o encaixe.');
   }
 
-  const cavityW = W - 2 * tw;
-  const cavityH = H - 2 * (2 * t + c);
-  const active = P.cables.filter((cb) => cb.qty > 0);
-  const cableArea = active.reduce((s, cb) => s + (cb.qty * Math.PI * cb.d * cb.d) / 4, 0);
-  const maxCable = active.reduce((m, cb) => Math.max(m, cb.size ?? cb.d), 0);
-  const fill = cavityW > 0 && cavityH > 0 ? cableArea / (cavityW * cavityH) : Infinity;
-  if (cavityW <= 1 || cavityH <= 1) {
-    issue('error', 'cavity', 'Não sobra espaço para os fios. Escolha uma corrente maior.');
-  } else if (maxCable > Math.min(cavityW, cavityH) - 0.3) {
-    issue(
-      'error',
-      'cable-fit',
-      `Um fio de ${fmt(maxCable)} mm não passa no vão de ${fmt(cavityW)} × ${fmt(cavityH)} mm. Escolha uma corrente maior ou aumente a altura em Avançado.`,
-    );
-  } else if (fill > 0.6) {
-    issue(
-      'warn',
-      'fill',
-      `Os fios ocupam ${fmt(fill * 100, 0)}% do vão (o recomendado é até 60%): vão raspar e travar. Escolha uma corrente maior ou aumente a altura em Avançado.`,
-    );
-  }
-  const minWall = 2 * P.nozzle - 1e-6;
-  if (tw < minWall || P.outerWallThickness < minWall || P.hubWallThickness < minWall) {
-    issue('warn', 'thin', `Alguma parede tem menos que 2× o bico (${fmt(2 * P.nozzle, 2)} mm) e pode sair fraca.`);
-  }
+  // The fixed end prints standing on its screw block; it curves along the wall, so
+  // "up" is turned right by the arc it spans. Its keyhole is turned the same way, to
+  // point straight up in print, and its miter on that side opens enough for the first
+  // link to go in bent that much (only at this joint: in use it never bends right).
+  const fixedArc = turn.layF.length / Ro;
+  const fixedTilt = -fixedArc;
+  const fixedStopR = Math.max(alphaR, 2 * (fixedArc + 2 * DEG) - alphaR);
 
-  // Terminals (the fixed ends of the chain): round end, cable window, screw block.
-  const windowWidth = Math.min(Math.max(cavityW, 6), 14);
-  const screwBlock = 14;
-  const anchorLen = Rf + 1.5 + windowWidth + screwBlock;
-
-  const wallTop = H + P.topClearance;
-  const lidZ = wallTop;
-  const hubTop = wallTop + P.lidThickness + P.hubAbove;
-
-  const baseLugR = P.baseHoleDiameter / 2 + 2.4;
-  const baseBoltR = RWall + P.outerWallThickness + P.baseHoleDiameter / 2 + 1;
-  const hubBossR = P.hubHoleDiameter / 2 + 2.2;
-  const hubInnerR = rHub - P.hubWallThickness;
-  const hubBoltMax = hubInnerR - hubBossR + 0.6;
-  const hubBoltMin = hubBossR + 1;
-  let hubBoltR = P.hubBoltCircle > 0 ? P.hubBoltCircle / 2 : hubBoltMax;
-  if (P.hubHoles > 0 && hubBoltMax < hubBoltMin) {
-    issue('error', 'hub-small', 'O cubo é pequeno demais para os parafusos de fixação.');
-  } else if (P.hubHoles > 0 && (hubBoltR > hubBoltMax + 1e-6 || hubBoltR < hubBoltMin)) {
-    const clamped = Math.min(hubBoltMax, Math.max(hubBoltMin, hubBoltR));
-    issue('warn', 'hub-bolt', `O círculo de furos do cubo (${fmt(hubBoltR * 2)} mm) não cabe; usei ${fmt(clamped * 2)} mm.`);
-    hubBoltR = clamped;
-  }
-  const hubFreeD = P.hubHoles > 0 ? 2 * (hubBoltR - hubBossR) : 2 * hubInnerR;
-
-  const phiF = P.fixedExitDeg * DEG;
-  const aMin = 0.5 * p;
-  const bMin = 0.5 * p;
-  const clrAng = 3 / Math.max(Rm, 1);
-  // Furthest each run may wrap before the U-turn reaches the anchor at its other end.
-  const Awrap = 2 * Math.PI - anchorLen / Ro - RU / Rm - clrAng;
-  const Bwrap = 2 * Math.PI - anchorLen / Ri - RU / Rm - clrAng;
-
+  const phiF = RULES.fixedExitDeg * DEG;
   const d = {
     params: P,
-    rHub, RWall, W, H, hw, p, t, tw, c,
-    Ri, Ro, RU, Rm,
-    alphaU, alphaHub, alphaWall, alphaL, alphaR,
-    wallLenL, wallLenR, sideGapL, sideGapR, coverageL, coverageR,
-    Rf, tongueR, pinR, holeR, throat, interference, xJoggle, xMale, armW, reliefW, reliefR,
-    cornerAngle, throatTilt,
-    anchorLen, windowWidth, screwBlock,
-    cavityW, cavityH, cableArea, fill, maxCable,
-    wallTop, lidZ, hubTop,
-    baseBoltR, baseLugR, hubBoltR, hubBossR, hubFreeD,
-    phiF, aMin, bMin, Awrap, Bwrap,
+    ...cs,
+    ...turn,
+    stopMax,
+    eL, eR, wallLenL, wallLenR, coverageL, coverageR,
+    tongueR, xMale,
+    interference: click.interference,
+    throat: click.throat,
+    cornerAngle: click.cornerAngle,
+    throatTilt,
+    slotLow,
+    entrance: cs.pinR + 0.4 * cs.s, // half width of the keyhole's mouth at the round edge
+    cavityW: cs.bi,
+    cavityH: cs.hi,
+    seat,
+    fixedTilt,
+    fixedStopR,
+    phiF,
   };
 
   // Number of links: start from the arc-length estimate, then check with the solver.
-  const geomOk = !issues.some((i) => i.level === 'error' && ['walls', 'channel', 'pitch-u', 'angle'].includes(i.code));
+  const geomOk = !issues.some((i) => i.level === 'error');
   let N = 1;
   let range = { ok: false };
-  let rotationMaxDeg = NaN;
   if (geomOk) {
-    const invSum = 1 / Ri + 1 / Ro;
     const desired = P.rotationDeg * DEG;
-    const LpMax = Ri * Bwrap + aMin;
-    rotationMaxDeg = ((LpMax - aMin - bMin) * invSum) / DEG;
-    const LpNeeded = Math.min(desired / invSum + aMin + bMin, LpMax);
-    const mkGeom = (n) => ({ Ri, Ro, RU, Rm, pitch: p, N: n, phiF });
-    let n = Math.max(3, Math.ceil((LpNeeded + Math.PI * RU) / p));
+    const LpMax = Ri * turn.Bwrap + turn.aMin;
+    const LpNeeded = Math.min(desired / turn.invSum + turn.aMin + turn.bMin, LpMax);
+    const mkGeom = (n) => ({ Ri, Ro, RU, Rm: turn.Rm, pitch: p, N: n, phiF });
+    let n = Math.min(RULES.maxLinks, Math.max(3, Math.ceil((LpNeeded + Math.PI * RU) / p)));
     let best = null;
-    for (let tries = 0; tries < 8; tries++) {
+    for (let tries = 0; tries < 8 && n <= RULES.maxLinks; tries++) {
       const r = findRange(d, mkGeom(n));
       const rot = r.ok ? r.hi - r.lo : -1;
       if (rot >= desired - 0.25 * DEG) {
@@ -281,23 +187,18 @@ export function computeDesign(P) {
       N = best.n;
       range = best.r;
     }
-    if (range.ok) rotationMaxDeg = Math.max(rotationMaxDeg, (range.hi - range.lo) / DEG);
   }
 
-  const geom = { Ri, Ro, RU, Rm, pitch: p, N, phiF };
-  // phiH0: where the hub end of the chain is with the turret at 0° (facing forward)
+  const geom = { Ri, Ro, RU, Rm: turn.Rm, pitch: p, N, phiF };
+  // phiH0: where the hub end of the chain is with the turret at 0° (the middle of the turn)
   let phiH0 = phiF;
   let thetaMin = 0;
   let thetaMax = 0;
-  let turnOffset = 0;
   let rotationDeg = 0;
   let maxJointL = 0;
   let maxJointR = 0;
   if (range.ok) {
-    // the turn is centred on 0° unless asked otherwise; 0° always stays inside it
-    const half = 0.5 * (range.hi - range.lo);
-    turnOffset = Math.max(-half, Math.min(half, (P.turnCenter ?? 0) * DEG));
-    phiH0 = 0.5 * (range.lo + range.hi) - turnOffset;
+    phiH0 = 0.5 * (range.lo + range.hi);
     thetaMin = range.lo - phiH0;
     thetaMax = range.hi - phiH0;
     rotationDeg = (range.hi - range.lo) / DEG;
@@ -310,30 +211,13 @@ export function computeDesign(P) {
       }
     }
     if (rotationDeg < P.rotationDeg - 0.5) {
-      issue(
-        'warn',
-        'rotation',
-        `Com essas medidas o giro máximo é ${fmt(rotationDeg, 0)}° (você pediu ${fmt(P.rotationDeg, 0)}°). ` +
-          'Para girar mais, aumente o cubo e a parede juntos.',
-      );
+      issue('warn', 'rotation', `Com essas medidas a corrente gira ${fmt(rotationDeg, 0)}° (você pediu ${fmt(P.rotationDeg, 0)}°).`);
     }
     if (maxJointL > alphaL + 0.5 * DEG || maxJointR > alphaR + 0.5 * DEG) {
-      issue('warn', 'joint-limit', 'Em algum ponto do giro uma junta passa do batente. Escolha outro tamanho de corrente.');
+      issue('warn', 'joint-limit', 'Em algum ponto do giro uma junta passa do batente.');
     }
   } else if (geomOk) {
     issue('error', 'solver', 'Não consegui encaixar a corrente no canal com essas medidas.');
-  }
-
-  if (P.baseHoles > 0) {
-    const notchAng = phiF - (Rf + 1.5 + windowWidth / 2) / Ro;
-    const halfSpan = (windowWidth / 2 + baseLugR + 1) / RWall;
-    for (let k = 0; k < P.baseHoles; k++) {
-      const a = (P.baseHoleAngle + (360 * k) / P.baseHoles) * DEG;
-      if (Math.abs(Math.atan2(Math.sin(a - notchAng), Math.cos(a - notchAng))) < halfSpan) {
-        issue('warn', 'hole-notch', 'Um furo da base cai em cima da saída de cabos. Gire o padrão de furos da base.');
-        break;
-      }
-    }
   }
 
   return {
@@ -345,9 +229,8 @@ export function computeDesign(P) {
     phiH0,
     thetaMin,
     thetaMax,
-    turnOffset,
     rotationDeg,
-    rotationMaxDeg,
+    rotationMaxDeg: turn.max / DEG,
     maxJointL,
     maxJointR,
   };

@@ -20,6 +20,8 @@ export async function run(log) {
   let passed = 0;
   const failures = [];
   for (const t of tests) {
+    // let the page draw the log between tests (some tests are long loops)
+    await new Promise((resolve) => setTimeout(resolve, 0));
     try {
       await t.fn();
       passed++;

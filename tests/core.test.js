@@ -1,107 +1,195 @@
 import { test, assert, near } from './harness.js';
-import { FIELDS, DEFAULTS, CHAIN_SIZES, CABLE_TYPES, JOINT_FITS } from '../src/core/config.js';
-import { resolveParams, resolveCable } from '../src/core/params.js';
+import { FIELDS, DEFAULTS, SCREWS, RULES, CLICK_FITS } from '../src/core/config.js';
+import { resolveParams } from '../src/core/params.js';
 import { computeDesign, DEG } from '../src/core/design.js';
+import { section, clickOf, screwFits, minBendRadius } from '../src/core/sizing.js';
 import { solvePose } from '../src/core/path.js';
 import { crc32, zipStore } from '../src/zip.js';
 
-const design = (values = {}, cables) => computeDesign(resolveParams(values, cables));
+const design = (values = {}) => computeDesign(resolveParams(values));
 const errors = (d) => d.issues.filter((i) => i.level === 'error').map((i) => i.code);
+const KEYS = FIELDS.map((f) => f.key);
+const NUMBERS = FIELDS.filter((f) => f.kind === 'range').map((f) => f.key);
+const effective = (P) => Object.fromEntries(KEYS.map((k) => [k, P[k]]));
 
-test('parâmetros: padrão completo', () => {
-  const p = resolveParams({});
-  for (const key of Object.keys(DEFAULTS)) assert(p[key] === DEFAULTS[key], key);
-  assert(Array.isArray(p.cables) && p.cables.length === 0);
+/** Pseudo-random numbers that repeat from run to run. */
+function random(seed) {
+  let s = seed;
+  const next = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
+  return {
+    next,
+    log: (a, b) => Math.exp(Math.log(a) + next() * (Math.log(b) - Math.log(a))),
+    pick: (list) => list[Math.floor(next() * list.length)],
+  };
+}
+
+/**
+ * Everything a chain the page allows must satisfy: it designs without errors, turns
+ * as far as asked, every joint stays inside its stops all along the turn, the stops
+ * leave room for the tilted click (so it prints without support) and the walls
+ * cover the sides.
+ */
+function checkBuildable(P, label) {
+  const d = computeDesign(P);
+  const where = `${label} ${JSON.stringify(effective(P))}`;
+  assert(!d.issues.length, `${where}: ${d.issues.map((i) => i.code)}`);
+  assert(d.rotationDeg >= P.rotationDeg - 0.5, `${where}: gira ${d.rotationDeg.toFixed(1)}° de ${P.rotationDeg}°`);
+  assert(d.N >= 3 && d.N <= RULES.maxLinks, `${where}: ${d.N} elos`);
+  assert(d.alphaL <= d.stopMax + 1e-9 && d.alphaR <= d.stopMax + 1e-9, `${where}: batente`);
+  assert(d.maxJointL <= d.alphaL + 0.5 * DEG && d.maxJointR <= d.alphaR + 0.5 * DEG, `${where}: junta passa do batente`);
+  const full = clickOf(section(P), P.clickFit).tiltFull;
+  assert(d.throatTilt >= full - 1e-9, `${where}: fenda inclinada só ${(d.throatTilt / DEG).toFixed(1)}° de ${(full / DEG).toFixed(1)}°`);
+  assert(Math.min(d.coverageL, d.coverageR) >= RULES.coverageMin - 1e-9, `${where}: laterais cobrem pouco`);
+  return d;
+}
+
+test('padrão: valores da tela, limites e uma corrente que funciona', () => {
+  const P = resolveParams({});
+  for (const key of KEYS) assert(P[key] === DEFAULTS[key], key);
+  for (const key of NUMBERS) assert(P.limits[key].min <= P[key] && P[key] <= P.limits[key].max, `${key} fora do limite`);
+  assert(!Object.keys(P.notes).length, `notas no padrão: ${JSON.stringify(P.notes)}`);
+  const d = checkBuildable(P, 'padrão');
+  near(d.thetaMin, -d.thetaMax, 1e-9, 'giro centrado no meio');
 });
 
-test('parâmetros: o que aparece na tela é limitado e arredondado ao passo', () => {
-  const p = resolveParams({ hubDiameter: 1000, wallDiameter: 123.4, rotationDeg: -5, chainSize: 'enorme' });
-  assert(p.hubDiameter === 200, `cubo ${p.hubDiameter}`);
-  assert(p.wallDiameter === 123, `parede ${p.wallDiameter}`);
-  assert(p.rotationDeg === 90, `giro ${p.rotationDeg}`);
-  assert(p.chainSize === 'medium', 'tamanho inválido volta ao padrão');
-  for (const f of FIELDS) assert(p[f.key] !== undefined, f.key);
+test('impossível não passa: cubo de 100 mm, 10×10 por dentro e raio de 10 mm', () => {
+  const P = resolveParams({ innerDiameter: 100, innerHeight: 10, innerWidth: 10, bendRadius: 10 });
+  assert(P.limits.bendRadius.min > 10, `raio mínimo ${P.limits.bendRadius.min}`);
+  assert(P.bendRadius === P.limits.bendRadius.min, `usou ${P.bendRadius}`);
+  assert(/raio mínimo/.test(P.notes.bendRadius ?? ''), 'a tela explica por que mudou');
+  checkBuildable(P, 'raio mínimo');
+  // the raw design rules say no to the original combination
+  const forced = computeDesign({ ...P, bendRadius: 10 });
+  assert(errors(forced).includes('bend'), `raio 10 passou: ${errors(forced)}`);
 });
 
-test('parâmetros: o tamanho da corrente define largura, altura e passo', () => {
-  for (const [key, size] of Object.entries(CHAIN_SIZES)) {
-    const p = resolveParams({ chainSize: key });
-    assert(p.chainWidth === size.chainWidth && p.chainHeight === size.chainHeight && p.pitch === size.pitch, key);
+test('lixo na entrada vira valores válidos, cada um dentro do seu limite', () => {
+  const junk = [
+    { innerWidth: 'a', innerHeight: -5, wallThickness: NaN, innerDiameter: 1e9, bendRadius: -1, rotationDeg: 99999, screw: 'M99', screwHead: 'x', clickFit: null },
+    { innerWidth: 0, innerHeight: 0, wallThickness: 0, innerDiameter: 0, bendRadius: 0, rotationDeg: 0 },
+    { innerWidth: 1e6, innerHeight: 1e6, wallThickness: 1e6, innerDiameter: 1e6, bendRadius: 1e6, rotationDeg: 1e6, screw: 'M2' },
+    { innerWidth: Infinity, innerHeight: -Infinity, bendRadius: '20' },
+  ];
+  for (const raw of junk) {
+    const P = resolveParams(raw);
+    for (const key of NUMBERS) assert(Number.isFinite(P[key]) && P.limits[key].min <= P[key] && P[key] <= P.limits[key].max, `${key}: ${P[key]}`);
+    assert(SCREWS.some((s) => s.key === P.screw) && P.limits.screw.options.find((o) => o.key === P.screw).ok, `parafuso ${P.screw}`);
+    assert(['socket', 'flat'].includes(P.screwHead) && Object.keys(CLICK_FITS).includes(P.clickFit), 'opções');
+    checkBuildable(P, 'lixo');
   }
 });
 
-test('parâmetros: lista de cabos é limpa', () => {
-  const p = resolveParams({}, [{ label: 'x', qty: 2.6, d: 99 }, { qty: -1 }, null]);
-  assert(p.cables[0].qty === 3);
-  assert(p.cables[1].qty === 0 && p.cables[1].d === 0.5);
+test('os limites seguem as outras medidas', () => {
+  const kr = (v) => resolveParams(v).limits.bendRadius;
+  // wider chain: tighter bends are impossible
+  assert(kr({ innerWidth: 30, innerHeight: 30 }).min > kr({ innerWidth: 10, innerHeight: 10 }).min, 'raio mínimo cresce com a corrente');
+  // bigger hub: bigger bends possible, and more turn
+  assert(kr({ innerDiameter: 300 }).max > kr({ innerDiameter: 40 }).max, 'raio máximo cresce com o cubo');
+  const rot = (v) => resolveParams(v).limits.rotationDeg.max;
+  assert(rot({ innerDiameter: 300 }) > rot({ innerDiameter: 40 }), 'giro máximo cresce com o cubo');
+  assert(rot({ bendRadius: 15 }) > rot({ bendRadius: 60 }), 'giro máximo cai com o raio');
+  // the inner diameter needs room for the end of the chain
+  const di = (v) => resolveParams(v).limits.innerDiameter.min;
+  assert(di({ innerWidth: 40, innerHeight: 40 }) > di({ innerWidth: 10, innerHeight: 10 }), 'diâmetro mínimo cresce com a corrente');
+  // height follows width; wall follows size
+  const L = resolveParams({ innerWidth: 6 }).limits;
+  assert(L.innerHeight.max === 24, `altura máxima ${L.innerHeight.max}`);
+  assert(resolveParams({ innerWidth: 100, innerHeight: 100 }).limits.wallThickness.min >= 4, 'parede mínima de corrente grande');
 });
 
-test('projeto padrão: sem erros e giro pedido', () => {
-  const d = design();
-  assert(!errors(d).length, `erros: ${errors(d)}`);
-  assert(d.N >= 3);
-  assert(d.rotationDeg >= DEFAULTS.rotationDeg - 0.5, `giro ${d.rotationDeg}`);
-  assert(d.rotationMaxDeg >= d.rotationDeg - 1e-6);
-  near(d.thetaMin, -d.thetaMax, 1e-9, 'faixa centrada');
+test('mudar uma medida de cima move as de baixo e diz por quê; voltar devolve o valor', () => {
+  const wanted = { bendRadius: 15 };
+  const big = resolveParams({ ...wanted, innerWidth: 40, innerHeight: 20 });
+  assert(big.bendRadius > 15 && big.notes.bendRadius, `raio ${big.bendRadius}`);
+  const back = resolveParams({ ...wanted, innerWidth: 10, innerHeight: 10 });
+  assert(back.bendRadius === 15 && !back.notes.bendRadius, `raio voltou ${back.bendRadius}`);
 });
 
-test('encaixe: pino folgado no furo, apertado na garganta, cabe na língua', () => {
-  for (const chainSize of ['small', 'medium', 'large']) {
-    const soft = design({ chainSize, clickFit: 'soft' });
-    const firm = design({ chainSize, clickFit: 'firm' });
-    assert(soft.interference < firm.interference && soft.interference >= 0.18, `${chainSize}: apertos`);
-    // the throat tilts up but stays inside the left stop; its upper corner sits at the
-    // top of the hole, so nothing hangs over the throat when printed on its side
-    assert(soft.throatTilt > 15 * DEG && soft.throatTilt < soft.alphaL, `${chainSize}: inclinação da fenda`);
-    assert(soft.throatTilt + soft.cornerAngle <= 105 * DEG + 1e-9, `${chainSize}: canto da fenda`);
-    const d = design({ chainSize });
-    assert(!errors(d).length, `${chainSize}: ${errors(d)}`);
-    assert(d.holeR > d.pinR && d.throat < 2 * d.pinR, chainSize);
-    assert(d.tongueR - d.pinR >= 1, `${chainSize}: língua fina`);
-    assert(d.reliefR + d.reliefW <= d.Rf - 1, `${chainSize}: braço sem apoio`);
-    assert(d.xMale > d.xJoggle, chainSize);
+test('qualquer combinação que a tela deixa escolher monta (200 sorteadas)', () => {
+  const r = random(20261211);
+  for (let i = 0; i < 200; i++) {
+    const raw = {
+      innerWidth: r.log(3, 200),
+      innerHeight: r.log(2, 200),
+      wallThickness: r.log(0.5, 15),
+      innerDiameter: r.log(3, 5000),
+      bendRadius: r.log(2, 3000),
+      rotationDeg: r.next() < 0.3 ? 99999 : r.log(10, 1000),
+      clickFit: r.pick(Object.keys(CLICK_FITS)),
+      screw: r.pick(SCREWS.map((s) => s.key)),
+      screwHead: r.pick(['socket', 'flat']),
+    };
+    const P = resolveParams(raw);
+    // resolving what is shown moves nothing
+    const again = resolveParams(effective(P));
+    for (const key of KEYS) assert(again[key] === P[key], `${i}: ${key} ${P[key]} → ${again[key]}`);
+    assert(!Object.keys(again.notes).length, `${i}: notas sobre valores válidos`);
+    checkBuildable(P, `#${i}`);
   }
 });
 
-test('fios: tipos prontos usam o tamanho deles, "outro" usa o diâmetro digitado', () => {
-  const servo = resolveCable({ type: 'servo', qty: 2.4, d: 99 });
-  assert(servo.qty === 2 && servo.d === CABLE_TYPES.servo.d && servo.size === CABLE_TYPES.servo.size, 'servo');
-  const custom = resolveCable({ type: 'custom', qty: 1, d: 5.5 });
-  assert(custom.d === 5.5 && custom.size === 5.5, 'outro');
-  assert(resolveCable(null) === null, 'linha vazia');
-});
-
-test('fios: cabem, enchem demais (aviso) ou não passam (erro com sugestão)', () => {
-  const ok = design({}, [{ type: 'servo', qty: 4 }, { type: 'encoder', qty: 2 }]);
-  assert(!ok.issues.some((i) => i.code === 'fill' || i.code === 'cable-fit') && ok.fill > 0.2 && ok.fill < 0.6, `cabem: ${ok.fill}`);
-  const full = design({}, [{ type: 'motor', qty: 6 }, { type: 'servo', qty: 6 }]);
-  assert(full.issues.some((i) => i.code === 'fill' && /corrente maior/.test(i.text)), 'cheio avisa');
-  assert(!design({ heightExtra: 8 }, [{ type: 'motor', qty: 6 }, { type: 'servo', qty: 6 }]).issues.some((i) => i.code === 'fill'), 'mais alta resolve');
-  const thick = design({}, [{ type: 'custom', qty: 1, d: 9 }]);
-  assert(errors(thick).includes('cable-fit'), 'fio grosso');
-});
-
-test('folga das juntas e altura mudam só o que devem', () => {
-  for (const [key, fit] of Object.entries(JOINT_FITS)) {
-    const d = design({ jointFit: key });
-    assert(d.params.pinClearance === fit.pinClearance && d.c === fit.jointGap && !errors(d).length, key);
+test('nas pontas dos limites também monta (150 combinações de mínimos e máximos)', () => {
+  const r = random(7);
+  const order = ['innerWidth', 'innerHeight', 'wallThickness', 'innerDiameter', 'bendRadius', 'rotationDeg'];
+  const step = Object.fromEntries(FIELDS.map((f) => [f.key, f.step]));
+  for (let i = 0; i < 150; i++) {
+    const raw = { clickFit: r.pick(Object.keys(CLICK_FITS)), screwHead: r.pick(['socket', 'flat']) };
+    for (const key of order) {
+      const L = resolveParams(raw).limits[key];
+      const end = r.pick(['min', 'max', 'mid']);
+      raw[key] = end === 'mid' ? Number((Math.round((L.min + L.max) / 2 / step[key]) * step[key]).toFixed(6)) : L[end];
+      if (key === 'wallThickness') {
+        const ok = resolveParams(raw).limits.screw.options.filter((o) => o.ok);
+        raw.screw = r.pick([ok[0].key, ok[ok.length - 1].key]);
+      }
+    }
+    const P = resolveParams(raw);
+    for (const key of order) assert(P[key] === raw[key], `${i}: ${key} saiu de ${raw[key]} para ${P[key]}`);
+    checkBuildable(P, `canto ${i}`);
   }
-  near(design({ heightExtra: 6 }).H, CHAIN_SIZES.medium.chainHeight + 6, 1e-9, 'altura');
 });
 
-test('meio do giro: a faixa anda e o 0° fica sempre dentro', () => {
-  const d = design({ turnCenter: 90 });
-  near((d.thetaMin + d.thetaMax) / 2 / DEG, 90, 0.5, 'meio');
-  near((d.thetaMax - d.thetaMin) / DEG, d.rotationDeg, 1e-6, 'mesmo giro');
-  const far = design({ turnCenter: 180, rotationDeg: 300 });
-  assert(far.thetaMin <= 1e-9 && far.thetaMax >= 0, `0° fora da faixa: ${far.thetaMin / DEG}..${far.thetaMax / DEG}`);
+test('de pequena a industrial: encaixe proporcional ao tamanho', () => {
+  const sizes = [
+    { innerWidth: 6, innerHeight: 4, wallThickness: 1.2 },
+    {},
+    { innerWidth: 30, innerHeight: 20, wallThickness: 2.5 },
+    { innerWidth: 120, innerHeight: 100, wallThickness: 6 },
+  ];
+  let lastPin = 0;
+  for (const v of sizes) {
+    const soft = design({ ...v, clickFit: 'soft' });
+    const firm = design({ ...v, clickFit: 'firm' });
+    assert(soft.interference < firm.interference, 'apertos');
+    assert(soft.p === firm.p, 'o passo não muda com o aperto (teste do clique)');
+    const d = design(v);
+    const label = JSON.stringify(v);
+    assert(!errors(d).length, `${label}: ${errors(d)}`);
+    assert(d.holeR > d.pinR && d.throat < 2 * d.pinR, `${label}: pino e fenda`);
+    assert(d.tongueR - d.pinR >= 1 - 1e-9, `${label}: língua fina`);
+    assert(d.reliefR + d.reliefW <= d.Rf - d.ringMin + 1e-9, `${label}: braço sem apoio`);
+    assert(d.xMale > d.xJoggle, `${label}: degrau`);
+    assert(d.reliefW > firm.interference / 2, `${label}: rasgo estreito para o braço abrir`);
+    assert(d.pinR > lastPin, `${label}: pino não cresce`);
+    lastPin = d.pinR;
+  }
 });
 
 test('batentes cobrem a curva em U e o cubo, e nenhuma junta passa deles', () => {
-  const d = design();
-  assert(d.alphaL > d.alphaU && d.alphaR > d.alphaHub);
-  assert(d.maxJointL <= d.alphaL + 0.5 * DEG, `esquerda ${d.maxJointL / DEG}`);
-  assert(d.maxJointR <= d.alphaR + 0.5 * DEG, `direita ${d.maxJointR / DEG}`);
+  for (const v of [{}, { bendRadius: 60 }, { innerDiameter: 30 }]) {
+    const d = design(v);
+    assert(d.alphaL >= d.alphaU + RULES.stopMarginDeg * DEG - 1e-9 && d.alphaR >= d.alphaHub + RULES.stopMarginDeg * DEG - 1e-9, JSON.stringify(v));
+    assert(d.maxJointL <= d.alphaL + 0.5 * DEG, `esquerda ${d.maxJointL / DEG}`);
+    assert(d.maxJointR <= d.alphaR + 0.5 * DEG, `direita ${d.maxJointR / DEG}`);
+  }
+});
+
+test('raio maior: elos mais compridos, para o clique inclinado continuar cabendo no batente', () => {
+  const tight = design({ bendRadius: resolveParams({}).limits.bendRadius.min });
+  const wide = design({ bendRadius: 60 });
+  assert(wide.p > tight.p, 'passo cresce com o raio');
+  assert(wide.alphaL >= wide.stopMin - 1e-9, 'batente deixa a fenda inclinar');
+  assert(minBendRadius(section(resolveParams({}))) <= tight.RU + 1e-9, 'o raio mínimo da tela é o dos elos');
 });
 
 test('posição da corrente fecha em todo o giro', () => {
@@ -124,39 +212,37 @@ test('posição da corrente fecha em todo o giro', () => {
       const r = Math.hypot(P[2 * k], P[2 * k + 1]);
       assert(r > g.Ri - 0.01 && r < g.Ro + 0.01, `pino ${k} fora do canal: r=${r}`);
     }
-    for (const j of pose.joints) assert(j <= d.alphaL + 0.5 * DEG && -j <= d.alphaR + 0.5 * DEG, `junta ${j / DEG}`);
   }
 });
 
-test('giro maior que o possível avisa e usa o máximo', () => {
-  const d = design({ rotationDeg: 720 });
-  assert(!errors(d).length);
-  assert(d.issues.some((i) => i.code === 'rotation'));
-  near(d.rotationDeg, d.rotationMaxDeg, 1, 'usa o máximo');
+test('giro: pedir mais que o possível fica no máximo, e o máximo é alcançado', () => {
+  const P = resolveParams({ rotationDeg: 720 });
+  assert(P.rotationDeg === P.limits.rotationDeg.max && P.rotationDeg < 720, `giro ${P.rotationDeg}`);
+  assert(/giro máximo/.test(P.notes.rotationDeg ?? ''), 'explica');
+  checkBuildable(P, 'giro máximo');
+  // a huge hub with a small chain is held back by the number of links
+  const many = resolveParams({ innerDiameter: 3000, innerWidth: 6, innerHeight: 6, rotationDeg: 720 });
+  assert(/elos/.test(many.notes.rotationDeg ?? ''), `nota: ${many.notes.rotationDeg}`);
+  checkBuildable(many, 'muitos elos');
 });
 
-test('canal estreito e cabo grosso dão erro', () => {
-  assert(errors(design({ hubDiameter: 120, wallDiameter: 150 })).includes('channel'));
-  assert(errors(design({}, [{ label: 'grosso', qty: 1, d: 12 }])).includes('cable-fit'));
-});
-
-test('outras medidas também fecham', () => {
-  const cases = [
-    { hubDiameter: 60, wallDiameter: 130, chainWidth: 10, pitch: 8 },
-    { hubDiameter: 120, wallDiameter: 230, chainWidth: 14, chainHeight: 20, rotationDeg: 300 },
-    { rotationDeg: 120, fixedExitDeg: -90 },
-  ];
-  for (const values of cases) {
-    const d = design(values);
-    assert(!errors(d).length, `${JSON.stringify(values)}: ${errors(d)}`);
-    assert(d.rotationDeg >= Math.min(values.rotationDeg ?? 400, d.rotationMaxDeg) - 0.5, `${JSON.stringify(values)}: giro ${d.rotationDeg}`);
-  }
-});
-
-test('os três tamanhos de corrente funcionam com as medidas padrão', () => {
-  for (const chainSize of Object.keys(CHAIN_SIZES)) {
-    const d = design({ chainSize });
-    assert(!errors(d).length, `${chainSize}: ${errors(d)}`);
+test('parafusos: só os que cabem nas pontas e combinam com a corrente', () => {
+  const small = resolveParams({ innerWidth: 6, innerHeight: 4, wallThickness: 1.2 });
+  const ok = (P) => P.limits.screw.options.filter((o) => o.ok).map((o) => o.key);
+  assert(!ok(small).includes('M5') && ok(small).includes('M2'), `pequena: ${ok(small)}`);
+  const big = resolveParams({ innerWidth: 120, innerHeight: 100, wallThickness: 6, screw: 'M2' });
+  assert(!ok(big).includes('M2') && ok(big).includes('M10'), `grande: ${ok(big)}`);
+  assert(big.screw !== 'M2' && /fino demais/.test(big.notes.screw ?? ''), `trocou M2: ${big.screw}`);
+  // every screw offered fits its seat in the end's block
+  for (const P of [small, resolveParams({}), big]) {
+    const cs = section(P);
+    for (const key of ok(P)) {
+      for (const head of ['socket', 'flat']) {
+        const fit = screwFits(cs, key, head);
+        if (head === P.screwHead) assert(fit.ok, `${key} ${head}`);
+        assert(fit.seat.D > fit.seat.clearance && fit.seat.depth > 0, 'assento');
+      }
+    }
   }
 });
 

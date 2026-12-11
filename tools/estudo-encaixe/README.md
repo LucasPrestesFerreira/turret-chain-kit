@@ -155,8 +155,21 @@ entra chanfro de 45°, como na borda de cima das janelas das pontas, que imprime
 
 Dobre o elo novo para o lado que dobra mais (o batente maior), quase até encostar, e empurre
 o pino para dentro da boca do elo anterior. O pino entra no sentido da fenda e dá o clique.
-Depois a junta gira livre entre os dois batentes. Na ponta fixa a fenda é reta: empurre o
-primeiro elo reto.
+Depois a junta gira livre entre os dois batentes. Na ponta fixa a fenda fica na vertical da
+impressão (a ponta imprime em pé), girada para o lado da parede: o primeiro elo entra dobrado
+para esse lado, antes de a ponta ser parafusada.
+
+## Do pequeno ao industrial
+
+O estudo foi feito com elos de 10 a 16 mm de largura. Para outros tamanhos, o gerador mantém
+as proporções: o pino acompanha a largura interna (0,42 × o raio da língua), o braço tem 0,64 ×
+o raio do pino, o rasgo 0,4 + 0,18 × o raio do pino (no mínimo 0,8 mm) e a interferência
+continua sendo 16%, 22% ou 28% do raio do pino. Com tudo na mesma proporção, a deformação do
+braço no clique é a mesma do estudo; a força cresce com o tamanho e com a espessura da chapa.
+As folgas crescem devagar a partir de 30 mm de largura (dobram em 130 mm), porque peça grande
+encolhe e empena mais. Em elos grandes o rasgo do braço de baixo termina antes dos 140°, onde o fundo do braço
+desceria mais de 0,1 mm abaixo da raiz (pendurado na impressão); isso deixa esse braço um
+pouco mais curto e firme.
 
 ## Limitações
 

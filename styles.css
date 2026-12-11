@@ -569,84 +569,65 @@ input[type='range'] {
   white-space: nowrap;
 }
 
-.check[hidden] {
-  display: none;
-}
-
-/* ---------- wire list and the advanced panel ---------- */
+/* ---------- ranges, moved values, size boxes ---------- */
 
 .group-help {
   margin-bottom: 4px;
 }
 
-.cables {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.range-hint {
+  margin: -2px 0 0;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
 }
 
-.cable-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.field .note {
+  color: var(--warn);
+  font-size: 12px;
 }
 
-.cable-row .cable-type {
-  flex: 1 1 auto;
+.size-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.size-box {
+  display: grid;
+  gap: 3px;
+  flex: 1 1 0;
   min-width: 0;
+}
+
+.field .size-box .size-label {
+  font-weight: 400;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.size-times {
+  color: var(--faint);
+  padding-bottom: 6px;
+}
+
+.size-row .unit {
+  padding-bottom: 7px;
+}
+
+.field .select {
   max-width: none;
+  width: 100%;
 }
 
-.cable-row .cable-qty {
-  width: 52px;
-  flex: 0 0 auto;
+#view-link[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
 }
 
-.cable-row .cable-d {
-  width: 82px;
-  flex: 0 0 auto;
-}
-
-.cable-times {
-  color: var(--faint);
-}
-
-.cable-remove {
-  padding: 4px 9px;
-  flex: 0 0 auto;
-}
-
-.cable-add {
-  align-self: flex-start;
-}
-
-details.advanced summary {
-  cursor: pointer;
-  list-style: none;
-  display: flex;
-  align-items: center;
-}
-
-details.advanced summary::-webkit-details-marker {
+.checks[hidden] {
   display: none;
-}
-
-details.advanced summary::after {
-  content: '▸';
-  margin-left: auto;
-  color: var(--faint);
-}
-
-details.advanced[open] summary::after {
-  content: '▾';
-}
-
-details.advanced summary h2 {
-  margin: 0;
-}
-
-details.advanced[open] summary {
-  margin-bottom: 6px;
 }
 
 /* ---------- small screens ---------- */

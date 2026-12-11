@@ -47,6 +47,33 @@ export function wedgeBack(cad, d, px, xStart, yMin = -d.hw, yMax = d.hw) {
   ]);
 }
 
+/**
+ * What lies in front of the miter lines of the pin at px (x ≥ px − |y|·e), within
+ * |y| ≤ Y and up to x = px + X: cut from a piece whose body runs backward from the
+ * pin, it leaves the V that makes the stops. Only the part near the pin is cut, so a
+ * long curved body is not clipped.
+ */
+export function frontOfPin(cad, d, px, Y, X) {
+  return cad.poly([
+    [px, 0],
+    [px - Y * eR(d), -Y],
+    [px + X, -Y],
+    [px + X, Y],
+    [px - Y * eL(d), Y],
+  ]);
+}
+
+/** What lies behind the miter lines of the pin at px (x ≤ px + |y|·e), within |y| ≤ Y and back to px − X. */
+export function behindPin(cad, d, px, Y, X) {
+  return cad.poly([
+    [px, 0],
+    [px + Y * eL(d), Y],
+    [px - X, Y],
+    [px - X, -Y],
+    [px + Y * eR(d), -Y],
+  ]);
+}
+
 /** Outline of a link seen from above: pins at x0 and x1, miters at both ends. */
 export function hexagon(cad, d, x0, x1) {
   const { hw } = d;
@@ -73,13 +100,13 @@ export function wallStrips(cad, d, x0, x1) {
  */
 function throatSides(d, px, tilt) {
   const half = d.throat / 2;
-  const entrance = d.pinR + 0.4;
+  const entrance = d.entrance;
   // narrow all along the arms, widening from the middle of the arc slot outward: the
   // kink never falls next to an arm tip (a kink a hair away from a corner leaves a
   // sliver no fillet can take)
   const neck = Math.sqrt(Math.max(0, (d.reliefR + d.reliefW / 2) ** 2 - half ** 2));
-  const out = d.Rf + 2;
-  const slope = (entrance - half) / (d.Rf + 0.6 - neck);
+  const out = d.Rf + 2 * d.s;
+  const slope = (entrance - half) / (d.Rf + 0.6 * d.s - neck);
   const turn = ([x, y]) => [px + x * Math.cos(tilt) - y * Math.sin(tilt), x * Math.sin(tilt) + y * Math.cos(tilt)];
   const side = (s) => [[0, s * half], [neck, s * half], [out, s * (half + slope * (out - neck))]].map(turn);
   return { upper: side(1), lower: side(-1) };
@@ -150,33 +177,55 @@ export function snapCorners(d, px, tilt = 0) {
  * throat, the tapered entrance and the arc slot that frees the two arms. The whole
  * set is turned by `tilt` about the pin (see throatTilt in design.js).
  */
-export function snapCut(cad, d, px, tilt = 0) {
+export function snapCut(cad, d, px, tilt = 0, lowEnd = SLOT_END) {
   const at = (r, a) => [px + r * Math.cos(a), r * Math.sin(a)];
   const { upper, lower } = throatSides(d, px, tilt);
   let keyhole = cad.circle(d.holeR, px, 0).fuse(cad.poly([...lower, ...upper.slice().reverse()]));
   const corner = mouthCorner(d, px, tilt);
   if (corner) keyhole = keyhole.fuse(cad.poly(corner));
-  // arc slot from the front edge round to ±140° about the throat: the arms are
-  // joined to the plate only on the side opposite the throat
-  const end = (140 * Math.PI) / 180;
+  // arc slot from the front edge round to 140° about the throat on each side (on the
+  // lower side lowEnd, see slotLow in design.js): the arms are joined to the plate
+  // only on the side opposite the throat
   const r0 = d.reliefR;
   const r1 = d.reliefR + d.reliefW;
   const fan = [[px, 0]];
-  for (let i = 0; i <= 14; i++) fan.push(at(2 * r1, tilt - end + (2 * end * i) / 14));
+  for (let i = 0; i <= 14; i++) fan.push(at(2 * r1, tilt - lowEnd + ((SLOT_END + lowEnd) * i) / 14));
   const rm = 0.5 * (r0 + r1);
   const slot = cad
     .circle(r1, px, 0)
     .cut(cad.circle(r0, px, 0))
     .intersect(cad.poly(fan))
-    .fuse(cad.circle(d.reliefW / 2, ...at(rm, tilt + end)))
-    .fuse(cad.circle(d.reliefW / 2, ...at(rm, tilt - end)));
+    .fuse(cad.circle(d.reliefW / 2, ...at(rm, tilt + SLOT_END)))
+    .fuse(cad.circle(d.reliefW / 2, ...at(rm, tilt - lowEnd)));
   return keyhole.fuse(slot);
 }
+
+/** How far the arc slot runs round from the throat, each side. */
+export const SLOT_END = (140 * Math.PI) / 180;
 
 /** Bottom and top outer plates from a 2D outline. */
 export function outerPlates(cad, d, outline) {
   const L = levels(d);
   return [cad.prism(outline, ...L.outerBottom), cad.prism(outline, ...L.outerTop)];
+}
+
+/**
+ * The tongue: a disc about the pin. The link prints lying on its right side, and
+ * below the pin the disc sticks out past the miter line, where it would start in
+ * mid-air; that part is cut off along a line rising from where the disc meets the
+ * miter, at 45° or as steep as it can go while leaving plastic round the pin.
+ */
+function tongue(cad, d, px) {
+  const r = d.tongueR;
+  const phi = d.alphaR / 2; // the miter line below the pin, from the vertical
+  const m = [px + r * Math.sin(phi), -r * Math.cos(phi)];
+  const keep = Math.min(0.95 * r, d.pinR + Math.max(0.6, 0.3 * (r - d.pinR)));
+  const steepest = Math.PI / 2 - phi - Math.asin(keep / r); // from the horizontal
+  const g = Math.max(0, Math.min(Math.PI / 4, steepest));
+  const L = 3 * r;
+  const tip = [m[0] - L * Math.cos(g), m[1] + L * Math.sin(g)];
+  const cut = cad.poly([m, tip, [tip[0], m[1] - L], [m[0], m[1] - L]]);
+  return cad.circle(r, px, 0).cut(cut);
 }
 
 /**
@@ -188,7 +237,7 @@ export function outerPlates(cad, d, outline) {
 export function maleEnd(cad, d, px, xEnd) {
   const L = levels(d);
   const { H } = d;
-  const outline = wedgeFront(cad, d, px, xEnd).fuse(cad.circle(d.tongueR, px, 0));
+  const outline = wedgeFront(cad, d, px, xEnd).fuse(tongue(cad, d, px));
   const walls = wedgeFront(cad, d, px, px + d.xJoggle).intersect(wallStrips(cad, d, px - 1, px + d.xJoggle));
   const ch = d.c - 0.05; // root cone stays 0.05 mm clear of the other link's plate
   const zb = L.innerBottom[0];
@@ -206,12 +255,12 @@ export function maleEnd(cad, d, px, xEnd) {
 
 /**
  * Step between the inner plates of the male end and the outer plates of the rest
- * (x from xJoggle − 1.5 to xMale), kept clear of the round end of the piece behind.
+ * (x from xJoggle − js to xMale), kept clear of the round end of the piece behind.
  */
 export function joggle(cad, d, px) {
   const { t, c, H, hw } = d;
   const outline = wedgeFront(cad, d, px, px + d.xMale)
-    .intersect(cad.rect(px + d.xJoggle - 1.5, -hw, px + d.xMale, hw))
-    .cut(cad.circle(d.Rf + 0.3, px, 0));
+    .intersect(cad.rect(px + d.xJoggle - d.js, -hw, px + d.xMale, hw))
+    .cut(cad.circle(d.Rf + d.gap, px, 0));
   return [cad.prism(outline, t - 0.2, t + c + 0.2), cad.prism(outline, H - t - c - 0.2, H - t + 0.2)];
 }

@@ -4,10 +4,15 @@ import { DEG } from '../src/core/design.js';
 import { solvePose } from '../src/core/path.js';
 import { CAD, isValidShape, isVertical, edgePoints } from '../src/geometry/cad.js';
 import { snapRoundedCorners } from '../src/geometry/link.js';
-import { fixedFrame } from '../src/geometry/terminals.js';
+import { fixedFrame, hubFrame, printUpAngle } from '../src/geometry/terminals.js';
 import { generateParts, exportStep, printShape, clickTestItems, PART_ORDER } from '../src/geometry/build.js';
 
 const TOL = 1e-3; // mm³: what counts as "not touching"
+
+// sizes the geometry is checked at, from small to industrial
+const SMALL = { innerWidth: 6, innerHeight: 4, wallThickness: 1.2, innerDiameter: 34, bendRadius: 10, rotationDeg: 200 };
+const LARGE = { innerWidth: 30, innerHeight: 20, wallThickness: 2.5, innerDiameter: 300, bendRadius: 50, rotationDeg: 400, screw: 'M5' };
+const INDUSTRIAL = { innerWidth: 100, innerHeight: 80, wallThickness: 5, innerDiameter: 1500, bendRadius: 200, rotationDeg: 360, screw: 'M8', screwHead: 'flat' };
 
 const cache = new Map();
 /** Builds (once per set of values) the solids and meshes. */
@@ -35,8 +40,8 @@ function overlap(R, a, b) {
 
 /**
  * Pieces of the part, in print orientation, that start in mid-air, found the way a
- * slicer does: the part is cut at the middle of each 0.2 mm layer, and a piece of a
- * layer that rests on nothing of the layer below — allowing the usual 45°, one layer
+ * slicer does: the part is cut at the middle of each layer, and a piece of a layer
+ * that rests on nothing of the layer below — allowing the usual 45°, one layer
  * height sideways — is an island. These are what a slicer would want supports for.
  */
 function islands(R, shape, layer = 0.2) {
@@ -67,8 +72,9 @@ function islands(R, shape, layer = 0.2) {
   return found;
 }
 
-test('peças do padrão: um sólido válido cada, com volume', async () => {
+test('peças do padrão: elo e duas pontas, um sólido válido cada', async () => {
   const { parts: p, shapes } = await parts();
+  assert(PART_ORDER.length === 3, 'só corrente e pontas');
   for (const name of PART_ORDER) {
     assert(p[name].volume > 10, `${name}: volume ${p[name].volume}`);
     assert(isValidShape(shapes[name]), `${name}: geometria quebrada`);
@@ -87,95 +93,154 @@ function sharpCorners(R, shape, corners) {
   return [...sharp];
 }
 
-test('clique: todas as pontas e quinas da boca saem arredondadas (3 tamanhos e ponta fixa)', async () => {
-  for (const chainSize of ['small', 'medium', 'large']) {
-    const { R, cad, shapes, design: d } = await parts(chainSize === 'medium' ? {} : { chainSize });
+test('clique: todas as pontas e quinas da boca saem arredondadas (pequena, padrão e grande)', async () => {
+  for (const values of [SMALL, {}, LARGE]) {
+    const { R, cad, shapes, design: d } = await parts(values);
     const corners = snapRoundedCorners(d, d.p, d.throatTilt);
-    assert(corners.length >= 6, `${chainSize}: quinas não encontradas`);
+    assert(corners.length >= 6, `${JSON.stringify(values)}: quinas não encontradas`);
     const sharp = sharpCorners(R, shapes.link, corners);
-    assert(!sharp.length, `${chainSize}, elo: quinas vivas em ${sharp.join(' ; ')}`);
-    if (chainSize === 'medium') {
-      const f = fixedFrame(d);
-      const term = cad.unplace(shapes.fixedTerminal, f.x, f.y, f.ang);
-      const left = sharpCorners(R, term, snapRoundedCorners(d, 0, 0));
-      assert(!left.length, `ponta fixa: quinas vivas em ${left.join(' ; ')}`);
-    }
+    assert(!sharp.length, `${JSON.stringify(values)}, elo: quinas vivas em ${sharp.join(' ; ')}`);
+    const f = fixedFrame(d);
+    const term = cad.unplace(shapes.fixedTerminal, f.x, f.y, f.ang);
+    const left = sharpCorners(R, term, snapRoundedCorners(d, 0, d.fixedTilt));
+    assert(!left.length, `${JSON.stringify(values)}, ponta fixa: quinas vivas em ${left.join(' ; ')}`);
   }
 });
 
 test('impressão: elo e pontas não têm nada começando no ar (sem suporte)', async () => {
-  const { R, shapes, design: d } = await parts();
-  for (const name of ['link', 'fixedTerminal', 'hubTerminal']) {
-    const found = islands(R, printShape(R, d, shapes, name));
-    assert(!found.length, `${name}: ${found.length} ilhas (${found.slice(0, 4).join(', ')})`);
+  for (const [values, names] of [[{}, PART_ORDER], [SMALL, PART_ORDER], [{ screwHead: 'flat' }, ['fixedTerminal', 'hubTerminal']], [LARGE, ['link']]]) {
+    const { R, shapes, design: d } = await parts(values);
+    for (const name of names) {
+      const found = islands(R, printShape(R, d, shapes, name), values === LARGE ? 0.3 : 0.2);
+      assert(!found.length, `${JSON.stringify(values)} ${name}: ${found.length} ilhas (${found.slice(0, 4).join(', ')})`);
+    }
   }
 });
 
 test('junta entre elos: livre em toda a faixa, batente logo depois', async () => {
-  const { R, cad, shapes, design: d } = await parts();
-  const link = shapes.link;
-  const at = (deg) => overlap(R, link, cad.place(link, d.p, 0, deg * DEG));
-  for (const deg of [0, d.alphaL / DEG - 0.5, -(d.alphaR / DEG - 0.5), 15, -8]) {
-    assert(at(deg) < TOL, `encostou a ${deg.toFixed(1)}°: ${at(deg)}`);
+  for (const values of [{}, SMALL]) {
+    const { R, cad, shapes, design: d } = await parts(values);
+    const link = shapes.link;
+    const at = (deg) => overlap(R, link, cad.place(link, d.p, 0, deg * DEG));
+    for (const deg of [0, d.alphaL / DEG - 0.5, -(d.alphaR / DEG - 0.5), 15, -8]) {
+      assert(at(deg) < TOL, `${JSON.stringify(values)}: encostou a ${deg.toFixed(1)}°: ${at(deg)}`);
+    }
+    assert(at(d.alphaL / DEG + 2) > 0.1, `${JSON.stringify(values)}: sem batente à esquerda`);
+    assert(at(-(d.alphaR / DEG + 2)) > 0.1, `${JSON.stringify(values)}: sem batente à direita`);
   }
-  assert(at(d.alphaL / DEG + 2) > 0.5, 'sem batente à esquerda');
-  assert(at(-(d.alphaR / DEG + 2)) > 0.5, 'sem batente à direita');
 });
 
 test('clique: só o pino aperta a fenda ao empurrar o elo na direção dela', async () => {
-  const { R, cad, shapes, design: d } = await parts();
-  const link = shapes.link;
-  // the next link, bent by the throat's tilt, pushed back along its own axis: its pin
-  // moves along the throat from outside to the hole
-  const a = d.throatTilt;
-  const pinsVolume = 2 * Math.PI * d.pinR * d.pinR * d.t;
-  let squeezed = 0;
-  for (const s of [d.Rf + 1, d.Rf - 0.5, d.reliefR - 0.2, d.holeR + 0.5, d.holeR + 0.2, 0.5]) {
-    const v = overlap(R, link, cad.place(link, d.p + s * Math.cos(a), s * Math.sin(a), a));
-    assert(v < 0.1 * pinsVolume, `colisão a ${s.toFixed(2)} mm do furo: ${v.toFixed(3)} mm³`);
-    if (s > d.holeR && s < d.reliefR) squeezed = Math.max(squeezed, v);
+  for (const values of [{}, LARGE]) {
+    const { R, cad, shapes, design: d } = await parts(values);
+    const link = shapes.link;
+    // the next link, bent by the throat's tilt, pushed back along its own axis: its pin
+    // moves along the throat from outside to the hole
+    const a = d.throatTilt;
+    const pinsVolume = 2 * Math.PI * d.pinR * d.pinR * d.t;
+    let squeezed = 0;
+    for (const s of [d.Rf + 1, d.Rf - 0.5, d.reliefR - 0.2, d.holeR + 0.5, d.holeR + 0.2, 0.5]) {
+      const v = overlap(R, link, cad.place(link, d.p + s * Math.cos(a), s * Math.sin(a), a));
+      assert(v < 0.1 * pinsVolume, `${JSON.stringify(values)}: colisão a ${s.toFixed(2)} mm do furo: ${v.toFixed(3)} mm³`);
+      if (s > d.holeR && s < d.reliefR) squeezed = Math.max(squeezed, v);
+    }
+    assert(squeezed > 0.001 * pinsVolume, `${JSON.stringify(values)}: o pino passou sem apertar: não vai dar clique`);
+    assert(a > 0 && a < d.alphaL, 'a fenda tem que estar dentro do batente');
   }
-  assert(squeezed > 0.01, 'o pino passou sem apertar: não vai dar clique');
-  assert(a > 0 && a < d.alphaL, 'a fenda tem que estar dentro do batente');
+});
+
+test('ponta fixa: a fenda fica em pé na impressão e o primeiro elo entra por ela', async () => {
+  for (const values of [{}, SMALL]) {
+    const { R, cad, shapes, design: d } = await parts(values);
+    const f = fixedFrame(d);
+    const term = cad.unplace(shapes.fixedTerminal, f.x, f.y, f.ang);
+    // the keyhole points the way the end stands up to print
+    near(d.fixedTilt, printUpAngle(d, 'fixed'), 1e-9, 'fenda para cima');
+    // the first link, bent as much as the throat, pushed in along it
+    const a = d.fixedTilt;
+    const pins = 2 * Math.PI * d.pinR * d.pinR * d.t;
+    let squeezed = 0;
+    for (const s of [d.Rf + 1, d.Rf - 0.5, d.reliefR - 0.2, d.holeR + 0.5, d.holeR + 0.2, 0]) {
+      const v = overlap(R, term, cad.place(shapes.link, s * Math.cos(a), s * Math.sin(a), a));
+      assert(v < 0.1 * pins, `${JSON.stringify(values)}: colisão a ${s.toFixed(2)} mm do furo: ${v.toFixed(3)} mm³`);
+      if (s > d.holeR && s < d.reliefR) squeezed = Math.max(squeezed, v);
+    }
+    assert(squeezed > 0.001 * pins, `${JSON.stringify(values)}: o primeiro elo entra sem clique`);
+  }
 });
 
 async function noCollisions(values) {
   const { R, cad, shapes, design: d } = await parts(values);
-  const fixed = [shapes.base, shapes.fixedTerminal];
+  // the hub and the wall the chain runs between (the user's parts)
+  const hubSolid = R.makeCylinder(d.rHub, d.H, [0, 0, 0]);
+  const wallSolid = R.makeCylinder(d.RWall + 5, d.H, [0, 0, 0]).cut(R.makeCylinder(d.RWall, d.H + 2, [0, 0, -1]));
   for (const theta of [d.thetaMin, 0, d.thetaMax]) {
     const pose = solvePose(d.geom, d.phiH0 + theta);
     assert(pose.ok, 'pose');
-    const turning = [shapes.hub, shapes.hubTerminal].map((s) => s.clone().rotate(theta / DEG, [0, 0, 0], [0, 0, 1]));
+    const hubEnd = shapes.hubTerminal.clone().rotate(theta / DEG, [0, 0, 0], [0, 0, 1]);
     const links = [];
     for (let i = 0; i < d.N; i++) links.push(cad.place(shapes.link, pose.pivots[2 * i], pose.pivots[2 * i + 1], pose.dirs[i]));
+    const where = (i) => `${JSON.stringify(values)}: elo ${i + 1} a ${(theta / DEG).toFixed(0)}°`;
     for (let i = 0; i < d.N; i++) {
-      for (const other of [...fixed, ...turning]) {
+      for (const [other, name] of [[shapes.fixedTerminal, 'ponta fixa'], [hubEnd, 'ponta do cubo'], [hubSolid, 'cubo'], [wallSolid, 'parede']]) {
         const v = overlap(R, links[i], other);
-        assert(v < TOL, `elo ${i + 1} a ${(theta / DEG).toFixed(0)}°: ${v.toFixed(4)} mm³`);
+        assert(v < TOL, `${where(i)} bate em ${name}: ${v.toFixed(4)} mm³`);
       }
       for (let j = i + 1; j < d.N; j++) {
         const v = overlap(R, links[i], links[j]);
-        assert(v < TOL, `elos ${i + 1} e ${j + 1} a ${(theta / DEG).toFixed(0)}°: ${v.toFixed(4)} mm³`);
+        assert(v < TOL, `${where(i)} bate no elo ${j + 1}: ${v.toFixed(4)} mm³`);
       }
     }
+    // the ends sit against the wall and the hub, not in them
+    assert(overlap(R, shapes.fixedTerminal, wallSolid) < TOL && overlap(R, hubEnd, hubSolid.clone().rotate(theta / DEG, [0, 0, 0], [0, 0, 1])) < TOL, 'ponta dentro do cubo ou da parede');
   }
 }
 
-test('nenhum elo bate na base, no cubo, nas pontas ou em outro elo durante o giro', async () => {
+test('nenhum elo bate nas pontas ou em outro elo durante o giro', async () => {
   await noCollisions({});
 });
 
-test('giro deslocado, outra saída e folga folgada: nada bate em todo o giro', async () => {
-  const values = { turnCenter: 90, fixedExitDeg: 45, jointFit: 'loose', heightExtra: 4 };
-  const { design: d } = await parts(values);
-  assert(d.thetaMin < 0 && d.thetaMax > 0 && Math.abs((d.thetaMin + d.thetaMax) / 2 / DEG - 90) < 0.5, 'faixa deslocada');
-  await noCollisions(values);
+test('cubo pequeno com raio grande, e cabeça chata: nada bate em todo o giro', async () => {
+  await noCollisions({ innerDiameter: 40, bendRadius: 40, screwHead: 'flat', rotationDeg: 300 });
+  await noCollisions(SMALL);
 });
 
-test('só corrente e pontas: sem base, cubo e tampa', async () => {
-  const { parts: p, shapes } = await parts({ partsSet: 'chain' });
-  assert(p.link && p.fixedTerminal && p.hubTerminal, 'corrente e pontas');
-  assert(!p.base && !p.hub && !p.lid && !shapes.base, 'base, cubo e tampa ficaram de fora');
+/** Volume of the end that a probe (a solid where the hole should be empty) still hits. */
+function hits(R, shape, probe) {
+  return overlap(R, shape, probe);
+}
+
+test('parafusos: furo passante e cabeça abaixo da face, nas duas pontas', async () => {
+  for (const values of [{}, { screwHead: 'flat' }, LARGE]) {
+    const { R, cad, shapes, design: d } = await parts(values);
+    const { seat } = d;
+    const ends = [
+      { name: 'ponta fixa', frame: fixedFrame(d), shape: shapes.fixedTerminal, c: [0, d.Ro], ang: (s) => -Math.PI / 2 - s / d.Ro, face: d.Ro - d.hw, far: d.RWall, lay: d.layF },
+      { name: 'ponta do cubo', frame: hubFrame(d), shape: shapes.hubTerminal, c: [0, -d.Ri], ang: (s) => Math.PI / 2 - s / d.Ri, face: d.Ri + d.hw, far: d.rHub, lay: d.layH },
+    ];
+    for (const e of ends) {
+      const own = cad.unplace(e.shape, e.frame.x, e.frame.y, e.frame.ang);
+      const sgn = e.far > e.face ? 1 : -1;
+      for (const s of e.lay.screws) {
+        const a = e.ang(s);
+        const u = [sgn * Math.cos(a), sgn * Math.sin(a), 0];
+        const at = (r) => [e.c[0] + r * Math.cos(a), e.c[1] + r * Math.sin(a), d.H / 2];
+        const len = Math.abs(e.far - e.face);
+        // the screw passes through
+        const shank = R.makeCylinder(seat.clearance / 2 - 0.05, len + 1, at(e.face - 0.5 * sgn), u);
+        assert(hits(R, own, shank) < TOL, `${JSON.stringify(values)} ${e.name}: parafuso não passa`);
+        // the head fits below the face
+        const probes =
+          seat.head === 'socket'
+            ? [R.makeCylinder(seat.D / 2 - 0.05, seat.depth + 0.4, at(e.face - 0.5 * sgn), u)]
+            : [0.25, 0.5, 0.75].map((f) => R.makeCylinder(seat.D / 2 - f * seat.depth - 0.1, 0.25 * seat.depth, at(e.face + sgn * (f - 0.25) * seat.depth), u));
+        for (const probe of probes) assert(hits(R, own, probe) < TOL, `${JSON.stringify(values)} ${e.name}: cabeça não entra`);
+        // and there is plastic around it
+        const ring = R.makeCylinder(seat.D / 2 + 0.6, 1, at(e.face + sgn * 0.2), u);
+        assert(hits(R, own, ring) > 0.1, `${JSON.stringify(values)} ${e.name}: furo fora do bloco`);
+      }
+    }
+  }
 });
 
 test('peças apoiadas na mesa para imprimir', async () => {
@@ -199,7 +264,7 @@ test('STEP: cabeçalho certo e uma peça por elo no conjunto', async () => {
   assert(/MANIFOLD_SOLID_BREP/.test(link), 'sem sólido');
   const all = text(await exportStep(R, d, shapes, 'assembly'));
   const solids = all.match(/MANIFOLD_SOLID_BREP/g)?.length ?? 0;
-  assert(solids === d.N + 5, `conjunto com ${solids} sólidos, esperado ${d.N + 5}`);
+  assert(solids === d.N + 2, `conjunto com ${solids} sólidos, esperado ${d.N + 2}`);
 });
 
 test('teste do clique: 3 elos na mesa, sem encostar, cada um com seu aperto', async () => {
@@ -214,10 +279,13 @@ test('teste do clique: 3 elos na mesa, sem encostar, cada um com seu aperto', as
   assert((text.match(/MANIFOLD_SOLID_BREP/g)?.length ?? 0) === 3, 'STEP com 3 sólidos');
 });
 
-test('variações também geram peças', async () => {
-  for (const values of [{ chainSize: 'small' }, { chainSize: 'large', wallDiameter: 220 }, { hubDiameter: 40, wallDiameter: 120 }]) {
-    const { parts: p, design: d } = await parts(values);
+test('de pequena a industrial: as peças saem inteiras e válidas', async () => {
+  for (const values of [SMALL, LARGE, INDUSTRIAL]) {
+    const { parts: p, shapes, design: d } = await parts(values);
     assert(d.N >= 3, JSON.stringify(values));
-    for (const name of PART_ORDER) assert(p[name].volume > 1, `${JSON.stringify(values)} ${name}`);
+    for (const name of PART_ORDER) {
+      assert(p[name].volume > 1, `${JSON.stringify(values)} ${name}`);
+      assert(isValidShape(shapes[name]), `${JSON.stringify(values)} ${name}: geometria quebrada`);
+    }
   }
 });

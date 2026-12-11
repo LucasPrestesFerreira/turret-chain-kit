@@ -8,26 +8,31 @@
 
 <p align="center"><a href="https://lucasprestesferreira.github.io/turret-chain-kit/">https://lucasprestesferreira.github.io/turret-chain-kit/</a></p>
 
-Gerador de **corrente porta-cabos giratória** imprimível em 3D, no estilo da *twisterchain*
-da igus, para levar os cabos do chassi até a **torre** de um robô FTC girando nos dois sentidos.
-Você ajusta o cubo, o canal e o giro; o programa calcula quantos elos são necessários e o
-batente de cada junta, mostra a corrente andando em 3D e gera **arquivos STEP** (sólidos
-exatos) de todas as peças. Os elos são todos iguais e têm o **pino impresso**: um elo entra no
-outro com um clique, sem pino de metal nem ferro de solda.
+Gerador de **corrente porta-cabos giratória** (*turret chain*) imprimível em 3D, de pequena a
+industrial: leva os cabos de uma base fixa até uma torre que gira nos dois sentidos, sem torcer
+os fios. Você escolhe a torre (diâmetro interno, raio de curvatura, giro) e a corrente (tamanho
+interno, parede, aperto do clique, parafusos); o programa calcula o passo dos elos, quantos elos
+são necessários e o batente de cada junta, mostra a corrente andando em 3D e gera **arquivos
+STEP** (sólidos exatos) do elo e das duas pontas. Os elos são todos iguais e têm o **pino
+impresso**: um elo entra no outro com um clique, sem pino de metal.
+
+Cada medida só vai até onde dá para montar e imprimir: os limites de uma dependem das outras,
+e o que passa do limite volta para ele, com um aviso dizendo por quê.
 
 Tudo roda **no navegador de quem usa**: a geometria é calculada localmente com o OpenCascade
 (o mesmo núcleo de CAD do FreeCAD, em WebAssembly), nada é enviado a servidor. O site é
 estático e pode ser hospedado em qualquer lugar.
 
-> *English: browser-based generator of a 3D-printable rotary cable carrier (twisterchain-style)
-> for FTC robot turrets. Identical snap-together links with printed pins, chain ends, base, hub
-> and lid, exported as STEP solids (OpenCascade in WebAssembly). Static site, all geometry runs
-> client-side. Apache 2.0.*
+> *English: browser-based generator of a 3D-printable rotary cable carrier (turret chain), from
+> small to industrial sizes. Identical snap-together links with printed pins and the two chain
+> ends with countersunk or counterbored screw holes, exported as STEP solids (OpenCascade in
+> WebAssembly). Every setting is limited by the others so impossible combinations cannot be
+> picked. Static site, all geometry runs client-side. Apache 2.0.*
 
 ## Como funciona
 
 ```
-          parede (fixa, presa no chassi)
+          parede (fixa)
         ┌──────────────────────────────┐
         │   trecho externo ─────╮      │
         │                       │ U    │   a corrente faz uma curva em U no canal:
@@ -38,46 +43,54 @@ estático e pode ser hospedado em qualquer lugar.
         └──────────────────────────────┘
 ```
 
-O cubo gira com a torre; a parede fica presa no chassi. A corrente sai da **ponta fixa**
-parafusada na parede, corre encostada nela, faz o U e volta enrolada no cubo até a **ponta do
-cubo**.
-Girar o cubo passa corrente de um trecho para o outro.
+O cubo gira com a torre; a parede fica parada. A corrente sai da **ponta fixa**, parafusada
+na parede, corre encostada nela, faz o U e volta enrolada no cubo até a **ponta do cubo**.
+Girar o cubo passa corrente de um trecho para o outro. Cubo e parede são peças suas (do robô,
+da máquina); o site mostra os dois transparentes e diz as medidas.
 
+- O **raio de curvatura** é o raio do U, medido no meio da corrente (no eixo dos pinos). A
+  parede fica a 2 raios do trecho interno, mais meia corrente: Ø parede ≈ Ø cubo + 4 × raio +
+  largura da corrente, um pouco mais por causa dos elos retos.
 - Giro total ≈ comprimento útil da corrente × (1/Ri + 1/Ro), em radianos, com Ri e Ro os raios
   da linha de centro da corrente no cubo e na parede.
-- Giro máximo ≈ 360° × (1 + Ri/Ro), menos o espaço das pontas e do U. Com cubo de 80 mm e
-  parede de 170 mm dá uns 490°.
-- O raio da curva em U é metade da distância entre os dois trechos. Por isso o canal precisa
-  ter pelo menos 3× a largura da corrente.
+- Giro máximo ≈ (1 + Ri/Ro) × (uma volta menos o espaço das pontas e do U). Cubo grande e raio
+  pequeno chegam perto de 700°; cubo pequeno e raio grande, bem menos.
 
 ## Peças
 
 | Peça | O que é | Quantas |
 |---|---|---|
 | **Elo** | Tubo fechado (chapa em cima, chapa embaixo e duas laterais). Atrás tem a língua com um pino impresso para cima e outro para baixo; na frente, a boca redonda com uma fenda em forma de buraco de fechadura | N, todos iguais |
-| **Ponta fixa** | Continua a corrente encostada na parede. Recebe o primeiro elo, tem uma janela para os fios saírem pela parede e um bloco com 2 furos para M3 | 1 |
-| **Ponta do cubo** | Continua a corrente em volta do cubo. Entra no último elo, tem uma janela para os fios entrarem no cubo e um bloco com 2 furos para M3 | 1 |
-| **Base** | Fundo, parede externa, orelhas de fixação, a saída dos fios (aberta em cima) e os furos da ponta fixa | 1 |
-| **Cubo** | Anel que gira com a torre, com ressaltos para os parafusos, a janela dos fios e os furos da ponta do cubo | 1 |
-| **Tampa** | Fecha o canal por cima e segura a corrente deitada; usa os mesmos parafusos da base | 1 |
+| **Ponta fixa** | Continua a corrente encostada na parede. Recebe o primeiro elo, tem uma janela para os fios saírem pela parede e um bloco com 2 furos para parafuso | 1 |
+| **Ponta do cubo** | Continua a corrente em volta do cubo. Entra no último elo, tem uma janela para os fios entrarem no cubo e um bloco com 2 furos para parafuso | 1 |
 
-O ZIP traz o **teste do clique**, um STEP de cada peça já virada para a mesa, um STEP com
-**todos os elos numa mesa**, o **conjunto montado** (para colocar no CAD do robô: Onshape, Fusion, SolidWorks), a
-lista de compras e a montagem (`LEIA-ME.txt`) e os parâmetros usados (`parametros.json`).
-Bambu Studio, OrcaSlicer e PrusaSlicer abrem STEP direto.
+Os parafusos entram **por dentro do canal**, atravessam o bloco da ponta e rosqueiam na sua
+parede ou no seu cubo. A cabeça fica abaixo da face: num rebaixo (cabeça cilíndrica, allen) ou
+num escareado de 90° (cabeça chata). Os furos são em gota (teto a 45°), porque as pontas
+imprimem em pé.
+
+O ZIP traz o **teste do clique**, um STEP de cada peça já virada para a mesa, **todos os elos
+lado a lado** (até 100 elos), o **conjunto montado** (para colocar no seu CAD: Onshape, Fusion,
+SolidWorks), a lista de compras e a montagem (`LEIA-ME.txt`) e os parâmetros usados
+(`parametros.json`). Bambu Studio, OrcaSlicer e PrusaSlicer abrem STEP direto. O botão **Ver um
+elo** mostra só um elo, grande, para examinar o encaixe.
 
 ### O encaixe com clique
 
 O pino de cada elo entra pela fenda da boca do elo anterior. A fenda é mais estreita que o
-pino (0,2 a 0,6 mm, conforme o tamanho e o aperto escolhido). Em volta do furo, um rasgo em
-arco solta um anel com dois braços, que abrem quando o pino passa e fecham atrás dele.
-Depois do clique o pino gira folgado no furo, com 0,2 mm de folga no raio, e nada fica
-forçado. Não há chapa para dobrar nem pino para cortar.
+pino (16%, 22% ou 28% do raio do pino, conforme o aperto). Em volta do furo, um rasgo em arco
+solta um anel com dois braços, que abrem quando o pino passa e fecham atrás dele. Depois do
+clique o pino gira folgado no furo e nada fica forçado.
 
-A fenda e o rasgo são **girados para o lado que dobra mais** (uns 33° a 38°, sempre dentro
-do batente). A boca continua redonda e inteira. Assim o elo, impresso deitado de lado, não
-tem nada começando no ar, e o fatiador não pede suporte. Para montar, dobre o elo novo para
-esse lado, quase até o batente, e empurre.
+A fenda e o rasgo são **girados para o lado que dobra mais** (uns 30° a 40°, sempre dentro do
+batente). Assim o elo, impresso deitado de lado, não tem nada começando no ar. Para montar,
+dobre o elo novo para esse lado, quase até o batente, e empurre. Na **ponta fixa**, que
+imprime em pé, a fenda é girada para ficar exatamente na vertical na impressão.
+
+Tudo no encaixe cresce com a corrente: o pino acompanha a largura interna, os braços e o rasgo
+acompanham o pino, e as folgas crescem devagar (peça grande encolhe e empena mais). Em elos
+grandes, o rasgo do braço de baixo é um pouco mais curto, para o fundo do braço não ficar
+pendurado na impressão.
 
 Esse desenho saiu de um [estudo com elementos finitos e fatiamento](tools/estudo-encaixe/README.md)
 que comparou várias formas de encaixe, pela força do clique e pelo jeito de imprimir. Como cada
@@ -87,87 +100,70 @@ suave, normal e firme (1, 2 e 3 pontos em cima). Imprima ele primeiro e escolha 
 
 ## O que você ajusta
 
-Na tela principal:
+| Medida | O que é | O que limita |
+|---|---|---|
+| **Diâmetro interno** | Do cubo, a parte que gira com a torre (10 a 3000 mm) | A ponta do cubo não pode dar mais que 75° de volta nele (senão não imprime em pé), as juntas não dobram mais que 50° em volta dele, e cabe o parafuso |
+| **Raio de curvatura** | Do U, no meio da corrente | Mínimo: cada junta dobra no máximo 50° e as laterais cobrem pelo menos 40% do lado. Máximo: os elos ficam até 4× mais compridos que largos, a ponta da parede imprime em pé e o cubo ainda dá a volta |
+| **Quanto a torre gira** | De uma ponta à outra (400° = 200° para cada lado) | O espaço do canal (das pontas e do U) e no máximo 250 elos |
+| **Espessura das paredes** | Das laterais e das chapas de cada elo | De 4% a 50% do tamanho interno (corrente grande pede parede grossa) |
+| **Tamanho interno** | Altura (no sentido do eixo da torre) × largura (de dentro para fora) | Largura de 6 a 150 mm (menos que 6 mm não cabe o pino); altura de um décimo a 4× a largura |
+| **Aperto do clique** | Suave, normal ou firme | Escolha com o teste do clique |
+| **Parafuso** | M2 a M12 | A cabeça cabe no bloco da ponta; nem fino demais (≥ altura/16) nem grosso demais (≤ altura/3) para a corrente |
+| **Tipo de cabeça** | Cilíndrica (allen, DIN 912) ou chata (escareada, DIN 7991) | — |
 
-- **Diâmetro do cubo**: a peça que gira junto com a torre.
-- **Diâmetro da parede**: a parede fixa no chassi, em volta do cubo.
-- **Quanto a torre gira**: de uma ponta à outra (400° = 200° para cada lado).
-- **Saída dos fios**: gira a ponta fixa na parede, para a saída ficar virada para onde os fios
-  seguem no robô.
-- **Tamanho da corrente**: pequena, média ou grande. Maior cabe mais fio, mas precisa de mais
-  espaço entre o cubo e a parede.
-- **Aperto do clique** e **folga das juntas**: escolha com o teste do clique (junta dura →
-  folgada; bamba → justa).
-- **Fios**: a lista do que sobe pela torre (servo, motor, encoder, sensor, USB, fio solto ou
-  um diâmetro qualquer). O site mostra quanto do vão eles ocupam e avisa se não cabem.
+Os limites são calculados nessa ordem: tamanho interno → parede → parafuso → diâmetro interno →
+raio → giro. Mudar uma medida de cima pode empurrar uma de baixo para o novo limite; o painel
+mostra a faixa permitida de cada medida e avisa quando uma foi ajustada. Voltando a medida de
+cima, a de baixo volta ao valor que você tinha escolhido.
 
-Em **Avançado** (fechado):
-
-- **Peças**: tudo, ou só a corrente e as pontas, para quem faz o suporte no CAD do robô.
-- **Meio do giro**: desloca a faixa (por exemplo, de −110° a +290° em vez de ±200°). O 0°
-  sempre fica dentro dela.
-- **Altura da corrente**: de −4 a +12 mm em relação ao tamanho escolhido, para caber mais fio.
-
-O resto (espessuras, batentes, furos de fixação) usa valores padrão, que ficam em
-[`src/core/config.js`](src/core/config.js).
+Exemplo: cubo de 100 mm e corrente de 10 × 10 mm por dentro não aceitam raio de 10 mm; o mínimo
+é 14 mm, porque com elos desse tamanho cada junta precisaria dobrar mais do que o batente deixa.
 
 ## Regras que o gerador segue
 
-- O número de elos é o menor que alcança o giro pedido. Se o giro pedido passa do possível
-  com aquele canal, o programa usa o máximo e avisa.
+- **O passo dos elos sai do raio de curvatura.** O batente da curva em U precisa deixar a
+  fenda do clique inclinar (senão o elo não imprime sem suporte), então raio maior pede elo mais
+  comprido. Raio pequeno usa o passo mínimo que o encaixe permite.
+- O número de elos é o menor que alcança o giro pedido.
 - Cada junta tem **batentes nos dois sentidos**: as pontas das laterais são cortadas em planos
-  que passam pelo pino, então no ângulo-limite as faces encostam inteiras. O lado de dentro
-  do U trava no ângulo da curva em U, o outro no ângulo do enrolamento no cubo, mais a folga
-  dos batentes.
-- O círculo dos pinos no cubo é afastado o bastante para o meio de cada elo reto não raspar
-  no cubo, e o da parede tem folga de 0,3 mm.
+  que passam pelo pino, então no ângulo-limite as faces encostam inteiras. Um lado trava no
+  ângulo da curva em U, o outro no ângulo do enrolamento no cubo, mais 4° de folga.
+- O círculo dos pinos no cubo é afastado o bastante para o meio de cada elo reto não raspar no
+  cubo.
 - **Nenhuma peça precisa de suporte.**
   - **Os elos imprimem deitados de lado.** As chapas ficam em pé e o pino sai na horizontal,
-    curto. O clique foi ajustado para essa posição: a fenda e o rasgo giram para cima, e um
-    cantinho em frente à boca do rasgo é cortado reto. Assim os braços nascem da raiz e o
-    lábio em cima da fenda nasce do arco do furo.
-  - **As pontas imprimem em pé**, sobre o bloco dos parafusos. A fenda da ponta fixa fica
-    quase na vertical e é reta.
-  - **Os testes fatiam essas peças** e falham se algo começar no ar.
-- **Arredondado só onde ajuda.**
-  - **No clique (elo e ponta fixa):** as pontas dos dois braços, por onde o pino começa a
-    empurrar; as pontas da chapa do outro lado do rasgo; as duas quinas de fora da entrada;
-    e as pontas do rasgo, que são a raiz dos braços. Um teste confere cada uma, nos três
-    tamanhos.
-  - **Nos fios:** os degraus por onde eles passam em cada junta e as bordas das janelas de
-    saída.
-  - **No resto:** os cantos entre as orelhas e a parede, onde os parafusos apertam, e as
-    bordas de cima da tampa e do cubo.
-  - **Chanfro em vez de arredondado** numa borda que vira "teto" na impressão, como a borda
-    de cima das janelas das pontas, e nas bordas que encostam na mesa, porque arredondado
-    embaixo vira balanço.
-  - **Ficam vivos de propósito:**
-    - as faces dos batentes, que têm que encostar inteiras;
-    - os cantos onde a fenda encontra o furo, que são o que segura o pino;
-    - o furo do pino.
-  - A raiz do pino tem um cone de reforço.
-- Os testes conferem, para várias medidas, que a corrente fecha em todo o giro, que nenhum
-  elo encosta na base, no cubo, nas pontas ou em outro elo, que as juntas só travam depois do
-  ângulo calculado, que ao empurrar um elo no outro só o pino aperta a fenda, que nada nas
-  peças impressas começa no ar e que cada peça sai como um sólido válido.
-- Quando algo não cabe, o painel explica o que mudar e as peças não são geradas.
+    curto. A fenda e o rasgo giram para cima; o fundo da língua é cortado a 45° onde passaria
+    do chanfro do batente.
+  - **As pontas imprimem em pé**, sobre o bloco dos parafusos. Por isso não podem fazer mais
+    que 75° de curva, e a fenda da ponta fixa é girada para ficar na vertical.
+  - **Os testes fatiam essas peças** (pequena, padrão e grande) e falham se algo começar no ar.
+- **Arredondado só onde ajuda**: nas pontas dos braços e nas quinas da boca do clique, nos
+  degraus por onde os fios passam e nas bordas das janelas. Ficam vivos de propósito as faces
+  dos batentes, os cantos onde a fenda encontra o furo (é o que segura o pino) e o furo do pino.
+- **Os testes** sorteiam centenas de combinações (inclusive valores absurdos) e confirmam que
+  tudo o que a tela deixa escolher monta, gira o que foi pedido e respeita os batentes; para
+  várias medidas, de pequena a industrial, conferem que a corrente fecha em todo o giro, que
+  nenhum elo encosta nas pontas, no cubo, na parede ou em outro elo, que as juntas só travam
+  depois do ângulo calculado, que o pino só aperta a fenda ao entrar, que os furos dos
+  parafusos passam e a cabeça cabe, e que cada peça sai como um sólido válido.
 
 ### Impressão e montagem
 
 1. Imprima o **teste do clique** primeiro, em PETG (PLA serve, mas é mais quebradiço; nele
-   prefira o aperto suave). Elos com camada de 0,12 a 0,16 mm, 3 perímetros, sem suporte.
-   Empurre o pino de um elo na boca de cada um dos três e escolha no site o aperto que deu um
-   clique nítido sem forçar e girou solto depois. Ligue a compensação de "pé de elefante" do
-   fatiador (0,1 a 0,15 mm) e deixe os suportes **desligados**.
-2. Passe os fios por dentro dos elos, como contas num colar, todos virados para o mesmo lado.
-3. Comece pela ponta fixa: empurre o pino do primeiro elo na boca dela até dar o clique, e assim
-   por diante. Cada elo novo entra **dobrado para o lado que dobra mais**, quase até o batente,
-   empurrado no sentido dele. Na ponta fixa a fenda é reta: o primeiro elo entra reto.
-   Termine encaixando a ponta do cubo no último elo.
-4. Parafuse a ponta fixa na parede da base (2 × M3 × 8 por fora) e a ponta do cubo no cubo
-   (2 × M3 × 8 por dentro). Os fios saem pela janela da parede e entram pela janela do cubo.
-5. Deixe a torre no meio do curso (θ = 0) e feche a tampa. Os parafusos longos atravessam
-   tampa, parede e base até o chassi. Limite o giro no software da torre à faixa mostrada.
+   prefira o aperto suave). Elos com camada de 0,12 a 0,16 mm (elos grandes aceitam mais), 3
+   perímetros, sem suporte. Empurre o pino de um elo na boca de cada um dos três e escolha no
+   site o aperto que deu um clique nítido sem forçar e girou solto depois. Ligue a compensação
+   de "pé de elefante" do fatiador (0,1 a 0,15 mm) e deixe os suportes **desligados**.
+2. Faça no seu cubo e na sua parede os furos dos parafusos (veja o conjunto montado) e as
+   aberturas para os fios, em frente às janelas das pontas.
+3. Passe os fios por dentro dos elos, como contas num colar, todos virados para o mesmo lado.
+4. Comece pela ponta fixa, **antes de parafusá-la**: o primeiro elo entra dobrado para o lado
+   da parede, no sentido da fenda dela. Depois, cada elo novo entra **dobrado para o lado que
+   dobra mais**, quase até o batente, empurrado no sentido da fenda. Termine encaixando a ponta
+   do cubo no último elo.
+5. Parafuse as pontas por dentro do canal: a fixa na parede, a do cubo no cubo. Os fios saem
+   pela janela da parede e entram pela janela do cubo.
+6. Limite o giro da torre à faixa mostrada.
 
 Para soltar um elo, dobre a junta até o batente maior e puxe no sentido da fenda, ou abra os
 braços com uma chave de fenda pequena.
@@ -193,7 +189,8 @@ No Windows sem Node nem Python:
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/serve.ps1 -Port 5173
 ```
 
-Depois abra `http://localhost:5173/`. Os testes ficam em `http://localhost:5173/tests/`.
+Depois abra `http://localhost:5173/`. Os testes ficam em `http://localhost:5173/tests/` (levam
+uns 10 minutos: eles montam e fatiam peças de verdade).
 
 ## Publicar
 
@@ -205,22 +202,21 @@ a branch → main / root*.
 ```
 index.html, styles.css   página e estilo
 src/main.js              estado, painéis, worker, animação do giro, downloads
-src/ui.js                painéis gerados a partir das definições de campo
-src/viewer.js            prévia 3D (three.js)
+src/ui.js                painéis gerados a partir das definições de campo, com os limites
+src/viewer.js            prévia 3D (three.js): a corrente no canal ou um elo sozinho
 src/worker.js            geração fora da thread principal
 src/zip.js               escrita do ZIP
-src/core/config.js       campos da tela, tamanhos de corrente e valores padrão
-src/core/design.js       raios, ângulos dos batentes, número de elos, faixa de giro, avisos
+src/core/config.js       campos da tela, parafusos e regras fixas
+src/core/limits.js       a faixa de cada medida, em ordem, e os avisos quando algo é ajustado
+src/core/sizing.js       tamanhos: seção do elo, encaixe, passo, assento dos parafusos, pontas, giro
+src/core/design.js       raios, batentes, número de elos, faixa de giro, conferências
 src/core/path.js         posição de cada elo para um ângulo da torre
-src/geometry/            uma função por peça (elo, pontas, base, cubo, tampa), a junta
-                         com o clique, ajudantes do OpenCascade e a exportação STEP
+src/geometry/            o elo, as pontas, a junta com o clique, ajudantes do OpenCascade e
+                         a exportação STEP
 tests/                   testes que rodam no navegador
 tools/serve.ps1          servidor local para Windows
 tools/estudo-encaixe/    estudo do clique com elementos finitos (Python)
 ```
-
-Os campos da tela e os valores padrão ficam em [`src/core/config.js`](src/core/config.js).
-A interface é montada a partir dali.
 
 ## Dependências
 
@@ -236,8 +232,8 @@ Carregadas de CDN em versões fixas:
 
 ## Próximos passos
 
-- Batente mecânico de várias voltas e suporte para o sensor de zero da torre (ímã ou fim de
-  curso).
+- Guia opcional (fundo e parede) para quem não tem onde apoiar a corrente.
+- Batente mecânico de várias voltas e suporte para o sensor de zero da torre.
 
 ## Licença
 

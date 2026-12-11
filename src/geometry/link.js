@@ -5,15 +5,16 @@ import { hexagon, maleEnd, joggle, outerPlates, snapCut, snapCorners, wallStrips
 import { filletEdges, inPlaneZ, isVertical, edgePoints } from './cad.js';
 
 /** Radius of the rounded steps the cables slide over at each joint. */
-export const CABLE_EDGE_R = 0.6;
+export const cableEdgeR = (d) => Math.min(0.6 * d.s, 0.4 * d.t);
 
 function cableStepPick(d, { front = true } = {}) {
   const zs = [2 * d.t + d.c, d.H - 2 * d.t - d.c];
+  const r = cableEdgeR(d);
   return (e) => {
     if (!zs.some((z) => inPlaneZ(e, z))) return 0;
     const { m } = edgePoints(e);
     if (!front && m.x > d.xMale - 0.1) return 0;
-    return Math.abs(m.y) < d.hw - d.tw - 0.05 ? CABLE_EDGE_R : 0;
+    return Math.abs(m.y) < d.hw - d.tw - 0.05 ? r : 0;
   };
 }
 
@@ -35,14 +36,16 @@ export function roundCableSteps(shape, d, options) {
 function snapMouthPick(d, px, tilt, only = null) {
   const { armTips, entrance, slotMouth } = snapCorners(d, px, tilt);
   const near = (m, list) => list.some((q) => Math.hypot(m.x - q[0], m.y - q[1]) < 0.02);
-  const tipR = Math.min(0.35, 0.3 * d.armW);
+  const tipR = Math.min(0.35 * d.s, 0.3 * d.armW);
+  const slotR = Math.min(0.3 * d.s, 0.4 * d.reliefW);
+  const entranceR = 0.5 * d.s;
   return (e) => {
     if (!isVertical(e)) return 0;
     const { m } = edgePoints(e);
     if (only && !near(m, [only])) return 0;
     if (near(m, armTips)) return tipR;
-    if (near(m, slotMouth)) return 0.3;
-    if (near(m, entrance)) return 0.5;
+    if (near(m, slotMouth)) return slotR;
+    if (near(m, entrance)) return entranceR;
     return 0;
   };
 }
@@ -68,10 +71,10 @@ export function buildLink(cad, d) {
   const hex = hexagon(cad, d, 0, p);
 
   const plate = hex
-    .intersect(cad.rect(xJoggle - 1.5, -d.hw - 1, p + 1, d.hw + 1))
+    .intersect(cad.rect(xJoggle - d.js, -d.hw - 1, p + 1, d.hw + 1))
     .fuse(cad.circle(Rf, p, 0))
-    .cut(cad.circle(Rf + 0.3, 0, 0))
-    .cut(snapCut(cad, d, p, d.throatTilt));
+    .cut(cad.circle(Rf + d.gap, 0, 0))
+    .cut(snapCut(cad, d, p, d.throatTilt, d.slotLow));
   const walls = hex.intersect(wallStrips(cad, d, xJoggle, p + 1));
 
   const body = cad.union([
@@ -93,10 +96,11 @@ export function buildLink(cad, d) {
  */
 export function markDots(cad, d, n) {
   const x = 0.5 * (d.xJoggle + d.p - d.hw * Math.tan(d.alphaL / 2));
+  const r = 0.6 * d.s;
   const dots = [];
   for (let i = 0; i < n; i++) {
-    const z = d.H / 2 + (i - (n - 1) / 2) * 2.6;
-    dots.push(cad.cylinder(0.6, 0.6, [x, d.hw + 0.1, z], [0, -1, 0]));
+    const z = d.H / 2 + (i - (n - 1) / 2) * 4.3 * r;
+    dots.push(cad.cylinder(r, r, [x, d.hw + 0.1, z], [0, -1, 0]));
   }
   return dots;
 }

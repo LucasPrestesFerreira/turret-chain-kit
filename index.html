@@ -6,7 +6,7 @@
     <title>Turret Chain Kit — corrente porta-cabos giratória para torres</title>
     <meta
       name="description"
-      content="Gere no navegador uma corrente porta-cabos giratória (tipo twisterchain) imprimível em 3D para a torre do seu robô FTC: elos com pino impresso que encaixam com clique, pontas, base, cubo e tampa, em STEP."
+      content="Gere no navegador uma corrente porta-cabos giratória (turret chain), de pequena a industrial, imprimível em 3D: elos com pino impresso que encaixam com clique e as duas pontas parafusadas, em STEP."
     />
     <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="styles.css" />
@@ -39,7 +39,7 @@
     <main class="layout">
       <aside class="sidebar" aria-label="Configurações">
         <div class="intro">
-          <p class="summary">Meça a sua torre, veja a corrente girar e baixe as peças para imprimir.</p>
+          <p class="summary">Escolha a torre e a corrente, veja girar e baixe as peças para imprimir. Cada medida só vai até onde dá para montar.</p>
           <button id="reset" type="button" class="link">Restaurar</button>
         </div>
 
@@ -63,12 +63,11 @@
             <input id="theta" type="range" min="-180" max="180" step="1" value="0" disabled />
             <output id="theta-out" for="theta">0°</output>
           </div>
-          <div class="checks" role="group" aria-label="Peças visíveis">
+          <div class="checks" role="group" aria-label="O que aparece">
             <label class="check"><input id="show-chain" type="checkbox" /> Corrente</label>
-            <label class="check"><input id="show-hub" type="checkbox" /> Cubo</label>
-            <label class="check"><input id="show-base" type="checkbox" /> Base</label>
-            <label class="check"><input id="show-lid" type="checkbox" /> Tampa</label>
+            <label class="check"><input id="show-guides" type="checkbox" /> Cubo e parede</label>
           </div>
+          <button id="view-link" type="button" class="btn" aria-pressed="false" disabled>Ver um elo</button>
           <button id="fit" type="button" class="btn ghost">Centralizar</button>
           <div class="downloads">
             <label for="part" class="visually-hidden">Peça para baixar</label>

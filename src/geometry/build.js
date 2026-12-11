@@ -8,24 +8,14 @@ import { CAD, meshData, isValidShape } from './cad.js';
 import { buildLink, linkPrintPose, markDots } from './link.js';
 import { CLICK_FITS } from '../core/config.js';
 import { buildFixedTerminal, buildHubTerminal, fixedFrame, hubFrame, terminalPrintPose } from './terminals.js';
-import { buildBase } from './base.js';
-import { buildHub } from './hub.js';
-import { buildLid } from './lid.js';
 
-export const PART_ORDER = ['link', 'fixedTerminal', 'hubTerminal', 'base', 'hub', 'lid'];
-
-/** The parts this design makes: all, or only the chain and its ends ("Peças" in Avançado). */
-export function partsFor(design) {
-  return design.params.partsSet === 'chain' ? PART_ORDER.slice(0, 3) : PART_ORDER;
-}
+/** The parts: the link (all the same) and the two ends of the chain. */
+export const PART_ORDER = ['link', 'fixedTerminal', 'hubTerminal'];
 
 export const PART_LABELS = {
   link: 'Elo',
   fixedTerminal: 'Ponta fixa',
   hubTerminal: 'Ponta do cubo',
-  base: 'Base (fixa)',
-  hub: 'Cubo (gira)',
-  lid: 'Tampa',
 };
 
 /** Colours used in the STEP assembly (the viewer has its own). */
@@ -33,49 +23,42 @@ export const PART_COLORS = {
   link: '#f0a63a',
   fixedTerminal: '#3aa0a8',
   hubTerminal: '#3aa0a8',
-  base: '#3b3f46',
-  hub: '#6b7280',
-  lid: '#9fb4c8',
 };
 
-/** Problems that leave nothing sensible to draw. */
-const BLOCKING = new Set(['walls', 'channel', 'pitch-u', 'angle', 'wall-short', 'cavity', 'solver', 'hub-small', 'joint']);
+/** Above this many links, the STEP with all of them side by side is not offered (too heavy). */
+export const MAX_LINKS_PLATE = 100;
 
-/** Builds the solids in assembly position (hub at turret angle 0). Links stay in their own frame. */
+/** Builds the solids in assembly position (hub at turret angle 0). The link stays in its own frame. */
 export function buildShapes(R, design) {
   const cad = new CAD(R);
   const ff = fixedFrame(design);
   const hf = hubFrame(design);
-  const build = {
-    link: () => buildLink(cad, design),
-    fixedTerminal: () => cad.place(buildFixedTerminal(cad, design), ff.x, ff.y, ff.ang),
-    hubTerminal: () => cad.place(buildHubTerminal(cad, design), hf.x, hf.y, hf.ang),
-    base: () => buildBase(cad, design),
-    hub: () => buildHub(cad, design),
-    lid: () => buildLid(cad, design),
+  return {
+    link: buildLink(cad, design),
+    fixedTerminal: cad.place(buildFixedTerminal(cad, design), ff.x, ff.y, ff.ang),
+    hubTerminal: cad.place(buildHubTerminal(cad, design), hf.x, hf.y, hf.ang),
   };
-  return Object.fromEntries(partsFor(design).map((name) => [name, build[name]()]));
 }
 
 /**
- * request: { values, cables }
+ * request: { values }
  * Returns { design, parts (meshes), shapes (solids, kept by the worker for export) }.
  */
 export function generateParts(R, request) {
-  const params = resolveParams(request.values, request.cables);
+  const params = resolveParams(request.values);
   const design = computeDesign(params);
-  const blocking = design.issues.filter((i) => i.level === 'error' && BLOCKING.has(i.code));
-  if (blocking.length) return { design, parts: null, shapes: null };
+  if (!design.ok) return { design, parts: null, shapes: null };
 
   const shapes = buildShapes(R, design);
   const parts = {};
-  for (const name of partsFor(design)) {
+  // finer triangles for small parts, coarser for industrial ones
+  const tolerance = Math.max(0.03, 0.002 * design.W);
+  for (const name of PART_ORDER) {
     const shape = shapes[name];
     const solids = [...R.iterTopo(shape.wrapped, 'solid')].length;
     if (solids !== 1) throw new Error(`A peça ${PART_LABELS[name]} saiu com ${solids} corpos.`);
     if (!isValidShape(shape)) throw new Error(`A peça ${PART_LABELS[name]} saiu com a geometria quebrada.`);
-    const big = name === 'base' || name === 'hub' || name === 'lid';
-    parts[name] = meshData(R, shape, big ? 0.08 : 0.03, big ? 10 : 12);
+    parts[name] = meshData(R, shape, tolerance, 12);
   }
   const volume = Object.entries(parts).reduce((s, [name, p]) => s + p.volume * (name === 'link' ? design.N : 1), 0);
   return { design, parts, shapes, massG: (volume / 1000) * params.density };
@@ -96,19 +79,17 @@ export function printShape(R, design, shapes, name) {
     const ff = fixedFrame(design);
     return terminalPrintPose(cad.unplace(shapes.fixedTerminal, ff.x, ff.y, ff.ang), design, 'fixed');
   }
-  if (name === 'hubTerminal') {
-    const hf = hubFrame(design);
-    return terminalPrintPose(cad.unplace(shapes.hubTerminal, hf.x, hf.y, hf.ang), design, 'hub');
-  }
-  return lift(shapes[name].clone());
+  const hf = hubFrame(design);
+  return terminalPrintPose(cad.unplace(shapes.hubTerminal, hf.x, hf.y, hf.ang), design, 'hub');
 }
 
-/** All N links side by side on one bed, in print orientation. */
+/** All N links side by side, in print orientation. */
 export function linksPlate(R, design, shapes) {
   const one = printShape(R, design, shapes, 'link');
   const [min, max] = one.boundingBox.bounds;
-  const dx = max[0] - min[0] + 2.5;
-  const dy = max[1] - min[1] + 2.5;
+  const gap = Math.max(2.5, 0.1 * design.W);
+  const dx = max[0] - min[0] + gap;
+  const dy = max[1] - min[1] + gap;
   const cols = Math.max(1, Math.ceil(Math.sqrt((design.N * dy) / dx)));
   const rows = Math.ceil(design.N / cols);
   const copies = [];
@@ -128,12 +109,10 @@ export function assemblyItems(R, design, shapes) {
   if (pose.ok) {
     for (let i = 0; i < design.N; i++) {
       const link = cad.place(shapes.link, pose.pivots[2 * i], pose.pivots[2 * i + 1], pose.dirs[i]);
-      items.push({ shape: link, name: `elo-${String(i + 1).padStart(2, '0')}`, color: PART_COLORS.link });
+      items.push({ shape: link, name: `elo-${String(i + 1).padStart(3, '0')}`, color: PART_COLORS.link });
     }
   }
-  for (const name of partsFor(design).filter((n) => n !== 'link')) {
-    items.push({ shape: shapes[name], name: STEP_NAMES[name], color: PART_COLORS[name] });
-  }
+  for (const name of ['fixedTerminal', 'hubTerminal']) items.push({ shape: shapes[name], name: STEP_NAMES[name], color: PART_COLORS[name] });
   return items;
 }
 
@@ -147,25 +126,22 @@ export function clickTestItems(R, design) {
   const items = [];
   let x = 0;
   Object.entries(CLICK_FITS).forEach(([key, fit], i) => {
-    // the whole click (throat width and tilt) follows the fit, so redo the design
-    const d = computeDesign({ ...design.params, clickFit: key, pinInterference: 0 });
+    // the click (throat width and tilt) follows the fit; the pitch does not (sizing.js)
+    const d = computeDesign({ ...design.params, clickFit: key });
     const link = cad.subtract(buildLink(cad, d), markDots(cad, d, i + 1));
     const shape = lift(linkPrintPose(link, d));
     const [min, max] = shape.boundingBox.bounds;
     items.push({ shape: shape.translate([x - min[0], 0, 0]), name: `teste-${fit.label.toLowerCase()}-${i + 1}-ponto${i ? 's' : ''}`, color: PART_COLORS.link, key });
-    x += max[0] - min[0] + 4;
+    x += max[0] - min[0] + Math.max(4, 0.2 * design.W);
   });
   return items;
 }
 
 export const STEP_NAMES = {
   link: 'elo',
-  links: 'elos-mesa',
+  links: 'elos-lado-a-lado',
   fixedTerminal: 'ponta-fixa',
   hubTerminal: 'ponta-cubo',
-  base: 'base',
-  hub: 'cubo',
-  lid: 'tampa',
   assembly: 'montagem',
   clickTest: 'teste-do-clique',
 };

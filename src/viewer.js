@@ -1,14 +1,14 @@
 // 3D preview with three.js. Z is up, like the turret axis and the printer bed.
+// Two views: the whole chain turning in its channel (with the hub and the wall
+// drawn as see-through references) and a single link on its own.
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const COLORS = {
-  base: 0x2f3237,
-  hub: 0x4a505b,
+  guide: 0x9fb4c8,
   link: 0xf0a63a,
   terminal: 0x3fb6bf,
-  lid: 0x9fb4c8,
   edges: 0x0b0c0e,
 };
 
@@ -27,13 +27,20 @@ function geometryFrom(part) {
   return g;
 }
 
+/** Grid spacing for a scene of this size: 1, 2, 5, 10, 20, 50… mm, some 30 cells across. */
+function niceStep(size) {
+  const raw = size / 30;
+  const p = 10 ** Math.floor(Math.log10(raw));
+  return [1, 2, 5, 10].map((k) => k * p).find((s) => s >= raw) ?? 10 * p;
+}
+
 export class Viewer {
   constructor(container) {
     this.container = container;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.domElement.setAttribute('aria-label', 'Prévia 3D do conjunto. Arraste para girar, role para aproximar.');
+    this.renderer.domElement.setAttribute('aria-label', 'Prévia 3D. Arraste para girar, role para aproximar.');
     this.renderer.domElement.setAttribute('role', 'img');
     container.appendChild(this.renderer.domElement);
 
@@ -49,23 +56,28 @@ export class Viewer {
     const hemi = new THREE.HemisphereLight(0xffffff, 0x1d222a, 1.25);
     hemi.position.set(0, 0, 1);
     this.scene.add(hemi);
-    const key = new THREE.DirectionalLight(0xffffff, 2.1);
-    key.position.set(140, -180, 260);
-    this.scene.add(key);
-    const rim = new THREE.DirectionalLight(0xc9d8ff, 0.9);
-    rim.position.set(-220, 200, 120);
-    this.scene.add(rim);
+    this.key = new THREE.DirectionalLight(0xffffff, 2.1);
+    this.scene.add(this.key);
+    this.rim = new THREE.DirectionalLight(0xc9d8ff, 0.9);
+    this.scene.add(this.rim);
 
-    this.base = new THREE.Group();
-    this.hub = new THREE.Group();
+    // assembly view
+    this.wall = new THREE.Group();
+    this.hub = new THREE.Group(); // turns with the turret
     this.chain = new THREE.Group();
-    // the hub terminal turns with the hub but shows and hides with the chain
-    this.hubEnd = new THREE.Group();
-    this.lid = new THREE.Group();
-    this.scene.add(this.base, this.hub, this.chain, this.hubEnd, this.lid);
+    this.hubEnd = new THREE.Group(); // the hub end turns with the hub but shows with the chain
+    this.assembly = new THREE.Group();
+    this.assembly.add(this.wall, this.hub, this.chain, this.hubEnd);
+    // single link view
+    this.single = new THREE.Group();
+    this.single.visible = false;
+    this.scene.add(this.assembly, this.single);
+
+    this.mode = 'assembly';
     this.shared = [];
     this.links = [];
-    this.gridSize = 0;
+    this.spheres = {};
+    this.grids = {};
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
@@ -97,7 +109,7 @@ export class Viewer {
   }
 
   clearAll() {
-    for (const group of [this.base, this.hub, this.chain, this.hubEnd, this.lid]) group.clear();
+    for (const group of [this.wall, this.hub, this.chain, this.hubEnd, this.single]) group.clear();
     for (const r of this.shared) r.dispose();
     this.shared = [];
     this.links = [];
@@ -121,21 +133,64 @@ export class Viewer {
     return g;
   }
 
-  setGrid(size, z) {
-    if (this.grid && size === this.gridSize) {
-      this.grid.position.z = z;
-      return;
+  /**
+   * A grid under the scene of the given size; one per view (shown with it), kept
+   * outside the groups that are cleared on every new scene, rebuilt when the size
+   * changes.
+   */
+  grid(view, size, z) {
+    const old = this.grids[view];
+    if (old && old.userData.size === size) {
+      old.position.z = z;
+      return old;
     }
-    if (this.grid) {
-      this.scene.remove(this.grid);
-      this.grid.geometry.dispose();
-      this.grid.material.dispose();
+    if (old) {
+      old.removeFromParent();
+      old.geometry.dispose();
+      old.material.dispose();
     }
-    this.grid = new THREE.GridHelper(size, size / 10, 0x48505c, 0x262b33);
-    this.grid.rotation.x = Math.PI / 2;
-    this.grid.position.z = z;
-    this.scene.add(this.grid);
-    this.gridSize = size;
+    const step = niceStep(size);
+    const cells = Math.ceil(size / step);
+    const grid = new THREE.GridHelper(cells * step, cells, 0x48505c, 0x262b33);
+    grid.rotation.x = Math.PI / 2;
+    grid.position.z = z;
+    grid.userData.size = size;
+    grid.visible = this.mode === view;
+    this.scene.add(grid);
+    this.grids[view] = grid;
+    return grid;
+  }
+
+  /**
+   * The hub (a cylinder that turns with the turret) and the wall (a ring), drawn
+   * see-through: they are not parts of the kit, they show where the chain runs.
+   */
+  guides(design) {
+    const mat = this.keep(
+      new THREE.MeshStandardMaterial({ color: COLORS.guide, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, roughness: 0.4 }),
+    );
+    const lineMat = this.keep(new THREE.LineBasicMaterial({ color: COLORS.guide, transparent: true, opacity: 0.55 }));
+    const H = design.H;
+    const ringLines = (r) => {
+      const pts = [];
+      for (let i = 0; i <= 128; i++) {
+        const a = (2 * Math.PI * i) / 128;
+        pts.push(new THREE.Vector3(r * Math.cos(a), r * Math.sin(a), 0));
+      }
+      const g = this.keep(new THREE.BufferGeometry().setFromPoints(pts));
+      const bottom = new THREE.Line(g, lineMat);
+      const top = new THREE.Line(g, lineMat);
+      top.position.z = H;
+      return [bottom, top];
+    };
+    const cylinder = (r, open) => {
+      const g = this.keep(new THREE.CylinderGeometry(r, r, H, 128, 1, open));
+      g.rotateX(Math.PI / 2);
+      g.translate(0, 0, H / 2);
+      return new THREE.Mesh(g, mat);
+    };
+    this.hub.add(cylinder(design.rHub, false), ...ringLines(design.rHub));
+    this.wall.add(cylinder(design.RWall, true), ...ringLines(design.RWall));
   }
 
   /** parts: meshes in assembly coordinates (hub at turret angle 0); design: from core/design.js */
@@ -145,14 +200,7 @@ export class Viewer {
       this.keep(new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0.04, ...extra }));
     this.edgeMaterial = this.keep(new THREE.LineBasicMaterial({ color: COLORS.edges, transparent: true, opacity: 0.5 }));
 
-    // base, hub and lid are left out when only the chain and its ends are made
-    if (parts.base) this.base.add(this.solid(this.geometry(parts.base), mat(COLORS.base)));
-    if (parts.hub) this.hub.add(this.solid(this.geometry(parts.hub), mat(COLORS.hub)));
-    if (parts.lid) {
-      const lidMat = mat(COLORS.lid, { transparent: true, opacity: 0.22, depthWrite: false, roughness: 0.2 });
-      this.lid.add(new THREE.Mesh(this.geometry(parts.lid), lidMat));
-    }
-
+    this.guides(design);
     const endMat = mat(COLORS.terminal);
     this.chain.add(this.solid(this.geometry(parts.fixedTerminal), endMat));
     this.hubEnd.add(this.solid(this.geometry(parts.hubTerminal), endMat));
@@ -163,15 +211,21 @@ export class Viewer {
       this.chain.add(link);
       this.links.push(link);
     }
+    // the single link: pins on the x axis, standing as in the chain, centred
+    const one = this.solid(linkGeo, linkMat);
+    const lx = 0.5 * design.p;
+    one.position.set(-lx, 0, 0);
+    this.single.add(one);
 
-    // frame and grid from the base, or from the channel when there is no base
-    const reach = design.RWall + design.params.outerWallThickness;
-    const size = parts.base ? Math.max(parts.base.max[0] - parts.base.min[0], parts.base.max[1] - parts.base.min[1]) : 2 * reach;
-    const floor = parts.base ? parts.base.min[2] : 0;
-    this.setGrid(Math.max(100, Math.ceil((size * 1.6) / 20) * 20), floor - 0.01);
-    const before = this.sphere?.radius;
-    this.sphere = new THREE.Sphere(new THREE.Vector3(0, 0, design.H / 2), Math.hypot(size / 2, design.H));
-    const resized = before && Math.abs(Math.log(this.sphere.radius / before)) > Math.log(1.25);
+    const reach = design.RWall;
+    this.grid('assembly', 3.2 * reach, -0.01);
+    const linkSize = Math.max(design.p + 2 * design.Rf, design.H);
+    this.grid('link', 4 * linkSize, -0.01);
+
+    const before = this.spheres.assembly?.radius;
+    this.spheres.assembly = new THREE.Sphere(new THREE.Vector3(0, 0, design.H / 2), Math.hypot(reach, design.H));
+    this.spheres.link = new THREE.Sphere(new THREE.Vector3(0, 0, design.H / 2), 0.5 * Math.hypot(design.p + 2 * design.Rf, 2 * design.hw, design.H));
+    const resized = before && Math.abs(Math.log(this.spheres.assembly.radius / before)) > Math.log(1.25);
     if (refit || resized || !before) this.fit();
   }
 
@@ -189,31 +243,43 @@ export class Viewer {
     });
   }
 
-  setVisible({ base = true, hub = true, chain = true, lid = false }) {
-    this.base.visible = base;
-    this.hub.visible = hub;
+  setVisible({ chain = true, guides = true }) {
     this.chainWanted = chain;
     this.chain.visible = chain && this.links.length > 0;
     this.hubEnd.visible = this.chain.visible;
-    this.lid.visible = lid;
-    if (this.grid) this.grid.visible = base;
+    this.hub.visible = guides;
+    this.wall.visible = guides;
+  }
+
+  /** 'assembly': the chain in its channel; 'link': one link on its own. */
+  setMode(mode) {
+    if (mode === this.mode) return;
+    this.mode = mode;
+    this.assembly.visible = mode === 'assembly';
+    this.single.visible = mode === 'link';
+    for (const [view, grid] of Object.entries(this.grids)) grid.visible = view === mode;
+    this.fit();
   }
 
   fit() {
-    if (!this.sphere) return;
-    const { center, radius } = this.sphere;
+    const sphere = this.spheres[this.mode];
+    if (!sphere) return;
+    const { center, radius } = sphere;
     const w = this.container.clientWidth || 1;
     const h = this.container.clientHeight || 1;
     const { left = 0, bottom = 0 } = this.insets ?? {};
     const tanHalf = Math.tan((this.camera.fov * Math.PI) / 360);
     const free = Math.max(0.2, Math.min((h - bottom) / h, (w - left) / h));
     const dist = (radius / Math.sin(Math.atan(tanHalf * free))) * 1.05;
-    const dir = new THREE.Vector3(0.75, -1.1, 1.25).normalize();
+    const dir = this.mode === 'link' ? new THREE.Vector3(0.9, -1.2, 0.95).normalize() : new THREE.Vector3(0.75, -1.1, 1.25).normalize();
     this.controls.target.copy(center);
     this.camera.position.copy(center).addScaledVector(dir, dist);
-    this.camera.near = Math.max(0.1, dist / 200);
+    this.camera.near = Math.max(0.05, dist / 200);
     this.camera.far = dist * 20;
     this.camera.updateProjectionMatrix();
+    // lights follow the scale of what is shown
+    this.key.position.set(0.55 * dist, -0.7 * dist, 1.1 * dist);
+    this.rim.position.set(-0.9 * dist, 0.8 * dist, 0.5 * dist);
     this.controls.update();
   }
 }
