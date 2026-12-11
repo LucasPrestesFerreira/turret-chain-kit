@@ -6,7 +6,7 @@
 // again; the tests make sure every combination allowed here builds.
 
 import { FIELDS, SCREWS, SCREW_HEADS, CLICK_FITS, RULES } from './config.js';
-import { DEG, section, screwFits, screwSeat, minBendRadius, pitchFor, radii, stopMaxFor, turnLimits } from './sizing.js';
+import { DEG, section, screwFits, screwSeat, minBendRadius, radii, stopMaxFor, turnLimits } from './sizing.js';
 import { fmt } from './format.js';
 
 const FIELD = Object.fromEntries(FIELDS.map((f) => [f.key, f]));
@@ -16,8 +16,12 @@ const up = (v, step) => clean(Math.ceil(v / step - 1e-7) * step);
 const down = (v, step) => clean(Math.floor(v / step + 1e-7) * step);
 const nearest = (v, step) => clean(Math.round(v / step) * step);
 
-/** Smallest turn every allowed inner diameter and bend radius must still give. */
-const TURN_FLOOR = ((FIELD.rotationDeg.min + 1) / 0.985) * DEG;
+/**
+ * Every allowed inner diameter and bend radius must let the turret turn at least half
+ * a turn: a chain that cannot is not worth making (and its rotation slider would have
+ * almost nothing left). 0.985 and 1° are the margin of the rotation limit below.
+ */
+const TURN_FLOOR = ((180 + 1) / 0.985) * DEG;
 
 /** Largest x in [lo, hi] where ok(x) holds, for ok true up to some point and false after. */
 function lastTrue(ok, lo, hi, tol) {
@@ -45,12 +49,44 @@ function firstTrue(ok, lo, hi, tol) {
   return b;
 }
 
-/** Bend radius works with this inner diameter: stops, pitch and some turn left. */
+/**
+ * Where ok holds on [lo, hi], for ok true on a single stretch: found on a log grid,
+ * then both ends refined. null if nowhere.
+ */
+function stretch(ok, lo, hi) {
+  const n = 60;
+  const xs = Array.from({ length: n + 1 }, (_, i) => lo * (hi / lo) ** (i / n));
+  let first = -1;
+  let last = -1;
+  xs.forEach((x, i) => {
+    if (!ok(x)) return;
+    if (first < 0) first = i;
+    last = i;
+  });
+  if (first < 0) return null;
+  const a = first === 0 ? lo : firstTrue(ok, xs[first - 1], xs[first], 0.01);
+  const b = last === n ? hi : lastTrue(ok, xs[last], xs[last + 1], 0.01);
+  return [a, b];
+}
+
+/**
+ * The bisections stop within 0.01 of a limit, on the safe side: a limit that falls
+ * on a step (a bend radius of exactly half the diameter) is taken when it holds.
+ */
+function onStep(x, step, ok, dir) {
+  const near = dir < 0 ? up(x - 0.02, step) : down(x + 0.02, step);
+  return ok(near) ? near : dir < 0 ? up(x, step) : down(x, step);
+}
+
+/**
+ * Bend radius works with this inner diameter: stops, the ends, at least half a turn,
+ * and a U no bigger than the hub (a bend radius up to half the inner diameter: past
+ * that the wall gets out of all proportion to the hub).
+ */
 function bendOk(cs, seat, Di, KR) {
-  const p = pitchFor(cs, KR);
-  if (p > RULES.maxPitchPerWidth * cs.W + 1e-9) return false;
+  if (KR > Di / 2 + 1e-9) return false;
   const r = radii(cs, Di, KR);
-  const stopMax = stopMaxFor(cs, p) + 1e-9;
+  const stopMax = stopMaxFor(cs, r.p) + 1e-9;
   if (r.alphaL > stopMax || r.alphaR > stopMax) return false;
   const turn = turnLimits(cs, seat, Di, KR);
   // each end prints standing up: it may not curve too much around the hub or the wall
@@ -138,25 +174,33 @@ export function resolveValues(raw = {}) {
   limits.screw = { options: fits.map(({ key, ok, why }) => ({ key, ok, why })) };
   const seat = screwSeat(values.screw, head);
 
-  // 5. inner diameter: the joints wrap it, the end of the chain sits on it and the
-  //    turret still turns with the tightest bend radius
+  // 5. inner diameter: the joints wrap it, the end of the chain sits on it, the
+  //    tightest bend radius fits it, and half a turn takes at most RULES.maxLinks links
   const krMin = up(minBendRadius(cs), FIELD.bendRadius.step);
   const diOk = (Di) => Di >= 4 * seat.screw.d && bendOk(cs, seat, Di, krMin);
-  const diMin = firstTrue(diOk, FIELD.innerDiameter.min, FIELD.innerDiameter.max, 0.01);
-  const Di = number('innerDiameter', diMin, FIELD.innerDiameter.max, (end, v) =>
-    end === 'lo'
-      ? `Com essa corrente e esse parafuso, o diâmetro mínimo é ${mm(v)}: menor que isso, a ponta do cubo dá a volta nele e não imprime em pé.`
-      : `O diâmetro máximo é ${mm(v)}.`,
-  );
+  const range = stretch(diOk, FIELD.innerDiameter.min, FIELD.innerDiameter.max) ?? [2 * krMin, FIELD.innerDiameter.max];
+  const diMin = onStep(range[0], FIELD.innerDiameter.step, diOk, -1);
+  const diMax = onStep(range[1], FIELD.innerDiameter.step, diOk, 1);
+  const Di = number('innerDiameter', diMin, diMax, (end, v) => {
+    if (end === 'lo') {
+      return diMin <= 2 * krMin + 0.5
+        ? `Com essa corrente, o diâmetro mínimo é ${mm(v)}: o dobro do menor raio de curvatura que ela faz (${mm(krMin)}).`
+        : `Com essa corrente e esse parafuso, o diâmetro mínimo é ${mm(v)}: menor que isso, a ponta do cubo dá a volta nele e não imprime em pé.`;
+    }
+    return diMax < FIELD.innerDiameter.max - 0.5
+      ? `Com essa corrente, o diâmetro máximo é ${mm(v)}: maior que isso, meia volta já passaria de ${RULES.maxLinks} elos.`
+      : `O diâmetro máximo é ${mm(v)}.`;
+  });
 
   // 6. bend radius: from what the links bend to what this hub still takes
-  const krCap = Math.min(FIELD.bendRadius.max, (RULES.maxPitchPerWidth * cs.W) / (2 * Math.sin((cs.stopMin - RULES.stopMarginDeg * DEG) / 2)));
-  const krMax = lastTrue((KR) => bendOk(cs, seat, Di, KR), krMin, Math.max(krMin, krCap), 0.01);
-  const KR = number('bendRadius', krMin, krMax, (end, v) =>
-    end === 'lo'
-      ? `Com essa corrente, o raio mínimo é ${mm(v)}: os elos não dobram mais que isso.`
-      : `Com esse diâmetro interno e essa corrente, o raio máximo é ${mm(v)}.`,
-  );
+  const krOk = (KR) => bendOk(cs, seat, Di, KR);
+  const krMax = onStep(lastTrue(krOk, krMin, FIELD.bendRadius.max, 0.01), FIELD.bendRadius.step, krOk, 1);
+  const KR = number('bendRadius', krMin, krMax, (end, v) => {
+    if (end === 'lo') return `Com essa corrente, o raio mínimo é ${mm(v)}: cada junta dobra no máximo ${RULES.stopMaxDeg}°.`;
+    return krMax >= Di / 2 - 0.5
+      ? `O raio máximo é metade do diâmetro interno (${mm(v)}): maior que isso, a parede fica grande demais para o cubo.`
+      : `Com esse diâmetro interno e essa corrente, o raio máximo é ${mm(v)}.`;
+  });
 
   // 7. rotation: what this channel gives, with at most RULES.maxLinks links
   const turn = turnLimits(cs, seat, Di, KR);

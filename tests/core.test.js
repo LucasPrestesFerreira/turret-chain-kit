@@ -25,9 +25,11 @@ function random(seed) {
 
 /**
  * Everything a chain the page allows must satisfy: it designs without errors, turns
- * as far as asked, every joint stays inside its stops all along the turn, the stops
- * leave room for the tilted click (so it prints without support) and the walls
- * cover the sides.
+ * as far as asked, every joint stays inside its stops all along the turn, no joint
+ * bends more than 30° (a round U of 7 links or more), the click is tilted all the way
+ * (so it prints without support) and the next link still goes in bent at most to its
+ * stop, the walls cover the sides, the U is no bigger than the hub and the chain can
+ * turn at least half a turn.
  */
 function checkBuildable(P, label) {
   const d = computeDesign(P);
@@ -36,10 +38,14 @@ function checkBuildable(P, label) {
   assert(d.rotationDeg >= P.rotationDeg - 0.5, `${where}: gira ${d.rotationDeg.toFixed(1)}° de ${P.rotationDeg}°`);
   assert(d.N >= 3 && d.N <= RULES.maxLinks, `${where}: ${d.N} elos`);
   assert(d.alphaL <= d.stopMax + 1e-9 && d.alphaR <= d.stopMax + 1e-9, `${where}: batente`);
+  assert(d.stopMax <= RULES.stopMaxDeg * DEG + 1e-9 && Math.PI / d.alphaU >= 6.9, `${where}: curva em U com poucos elos`);
   assert(d.maxJointL <= d.alphaL + 0.5 * DEG && d.maxJointR <= d.alphaR + 0.5 * DEG, `${where}: junta passa do batente`);
   const full = clickOf(section(P), P.clickFit).tiltFull;
-  assert(d.throatTilt >= full - 1e-9, `${where}: fenda inclinada só ${(d.throatTilt / DEG).toFixed(1)}° de ${(full / DEG).toFixed(1)}°`);
+  assert(Math.abs(d.throatTilt - full) < 1e-9, `${where}: fenda inclinada só ${(d.throatTilt / DEG).toFixed(1)}° de ${(full / DEG).toFixed(1)}°`);
+  assert(d.insertAngle > 0 && d.insertAngle <= d.alphaL - 2 * DEG + 1e-9, `${where}: elo entra dobrado além do batente`);
   assert(Math.min(d.coverageL, d.coverageR) >= RULES.coverageMin - 1e-9, `${where}: laterais cobrem pouco`);
+  assert(d.RU <= P.innerDiameter / 2 + 1e-9, `${where}: U grande demais para o cubo`);
+  assert(P.limits.rotationDeg.max >= 180, `${where}: não chega a meia volta`);
   return d;
 }
 
@@ -87,7 +93,7 @@ test('os limites seguem as outras medidas', () => {
   assert(kr({ innerDiameter: 300 }).max > kr({ innerDiameter: 40 }).max, 'raio máximo cresce com o cubo');
   const rot = (v) => resolveParams(v).limits.rotationDeg.max;
   assert(rot({ innerDiameter: 300 }) > rot({ innerDiameter: 40 }), 'giro máximo cresce com o cubo');
-  assert(rot({ bendRadius: 15 }) > rot({ bendRadius: 60 }), 'giro máximo cai com o raio');
+  assert(rot({ bendRadius: 25 }) > rot({ bendRadius: 80 }), 'giro máximo cai com o raio');
   // the inner diameter needs room for the end of the chain
   const di = (v) => resolveParams(v).limits.innerDiameter.min;
   assert(di({ innerWidth: 40, innerHeight: 40 }) > di({ innerWidth: 10, innerHeight: 10 }), 'diâmetro mínimo cresce com a corrente');
@@ -98,11 +104,11 @@ test('os limites seguem as outras medidas', () => {
 });
 
 test('mudar uma medida de cima move as de baixo e diz por quê; voltar devolve o valor', () => {
-  const wanted = { bendRadius: 15 };
+  const wanted = { bendRadius: 30 };
   const big = resolveParams({ ...wanted, innerWidth: 40, innerHeight: 20 });
-  assert(big.bendRadius > 15 && big.notes.bendRadius, `raio ${big.bendRadius}`);
+  assert(big.bendRadius > 30 && big.notes.bendRadius, `raio ${big.bendRadius}`);
   const back = resolveParams({ ...wanted, innerWidth: 10, innerHeight: 10 });
-  assert(back.bendRadius === 15 && !back.notes.bendRadius, `raio voltou ${back.bendRadius}`);
+  assert(back.bendRadius === 30 && !back.notes.bendRadius, `raio voltou ${back.bendRadius}`);
 });
 
 test('qualquer combinação que a tela deixa escolher monta (200 sorteadas)', () => {
@@ -184,12 +190,30 @@ test('batentes cobrem a curva em U e o cubo, e nenhuma junta passa deles', () =>
   }
 });
 
-test('raio maior: elos mais compridos, para o clique inclinado continuar cabendo no batente', () => {
-  const tight = design({ bendRadius: resolveParams({}).limits.bendRadius.min });
-  const wide = design({ bendRadius: 60 });
-  assert(wide.p > tight.p, 'passo cresce com o raio');
-  assert(wide.alphaL >= wide.stopMin - 1e-9, 'batente deixa a fenda inclinar');
-  assert(minBendRadius(section(resolveParams({}))) <= tight.RU + 1e-9, 'o raio mínimo da tela é o dos elos');
+test('raio mínimo: curva em U redonda, cada junta dobra no máximo 30° (cubo de 100 mm, 10 × 10)', () => {
+  const P = resolveParams({ innerDiameter: 100, innerHeight: 10, innerWidth: 10, bendRadius: 0 });
+  const d = checkBuildable(P, 'raio mínimo');
+  assert(P.bendRadius >= 20, `raio mínimo ${P.bendRadius}`);
+  assert(d.alphaL <= 30 * DEG + 1e-9, `dobra ${(d.alphaL / DEG).toFixed(1)}°`);
+  assert(Math.PI / d.alphaU >= 6.9, `só ${(Math.PI / d.alphaU).toFixed(1)} elos na curva`);
+  assert(minBendRadius(section(P)) <= d.RU + 1e-9, 'o raio mínimo da tela é o dos elos');
+});
+
+test('o raio não muda o elo: a fenda sempre inclina inteira e o elo entra empurrado por ela', () => {
+  const L = resolveParams({}).limits.bendRadius;
+  const tight = design({ bendRadius: L.min });
+  const wide = design({ bendRadius: L.max });
+  assert(wide.p === tight.p, 'passo igual');
+  assert(wide.throatTilt === tight.throatTilt, 'mesma fenda');
+  assert(wide.alphaL < tight.alphaL && wide.insertAngle < wide.throatTilt, 'batente menor que a fenda no raio grande');
+});
+
+test('raio no máximo metade do diâmetro interno, e o diâmetro tem máximo pelo número de elos', () => {
+  const P = resolveParams({ innerDiameter: 60, bendRadius: 1000 });
+  assert(P.bendRadius <= 30 && /metade do diâmetro interno/.test(P.notes.bendRadius ?? ''), `raio ${P.bendRadius}: ${P.notes.bendRadius}`);
+  const tiny = resolveParams({ innerWidth: 6, innerHeight: 6, innerDiameter: 3000 });
+  assert(tiny.innerDiameter < 3000 && /elos/.test(tiny.notes.innerDiameter ?? ''), `diâmetro ${tiny.innerDiameter}`);
+  checkBuildable(tiny, 'diâmetro máximo');
 });
 
 test('posição da corrente fecha em todo o giro', () => {

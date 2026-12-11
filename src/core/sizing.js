@@ -59,11 +59,14 @@ export function section({ innerWidth: bi, innerHeight: hi, wallThickness: T }) {
     bi, hi, T, W, hw, H, t, tw, c, cl, Rf, gap, radialClear, tongueInset, tjc, jl, js, xJoggle,
     tongueR, pinR, pinClearance, holeR, s, armW, reliefW, reliefR, ringMin,
   };
-  // The pitch does not depend on the click fit (the click test needs three links
-  // that differ only in the click): the left stop must allow the firmest click's tilt.
-  cs.stopMin = clickOf(cs, 'firm').tiltFull + 2 * DEG;
-  cs.pJoint = Math.max(tongueR / 0.42, xJoggle + jl + tjc + tongueR);
-  cs.pBase = Math.max(cs.pJoint, (W * Math.tan(cs.stopMin / 2)) / COVER);
+  // The shortest link the joint fits in, and long enough for the walls to cover the
+  // sides at the largest stop. The pitch depends on nothing else (not on the click
+  // fit: the click test needs three links that differ only in the click).
+  // behind the hole the arc slot reaches round to the back (140° past the turned
+  // throat), where the plate is cut back to clear the round end of the link behind:
+  // keep a ring of plastic between the two, which is also where the arms are rooted
+  cs.pJoint = Math.max(tongueR / 0.42, xJoggle + jl + tjc + tongueR, Rf + gap + reliefR + reliefW + ringMin);
+  cs.pBase = Math.max(cs.pJoint, (W * Math.tan(STOP_MAX / 2)) / COVER);
   cs.ok = tongueR - pinR >= 1 - 1e-9 && reliefR + reliefW <= Rf - ringMin + 1e-9;
   return cs;
 }
@@ -74,11 +77,11 @@ export function stopMaxFor(cs, p) {
 }
 
 /**
- * Pitch for a bend radius. The left stop is the bend of the U-turn; it has to be at
- * least stopMin for the tilted click, so a bigger radius takes longer links.
+ * Pitch for a bend radius: always the shortest that fits, so the U-turn has as many
+ * links as possible. (The click's tilt does not depend on the stops: design.js.)
  */
-export function pitchFor(cs, KR) {
-  return Math.max(cs.pBase, 2 * KR * Math.sin((cs.stopMin - STOP_MARGIN) / 2));
+export function pitchFor(cs) {
+  return cs.pBase;
 }
 
 /** Smallest bend radius the links take: the left stop at its largest. */
@@ -93,7 +96,7 @@ export function minBendRadius(cs) {
  * straight link clears the hub.
  */
 export function radii(cs, Di, KR) {
-  const p = pitchFor(cs, KR);
+  const p = pitchFor(cs);
   const rHub = Di / 2;
   const Ri = Math.hypot(rHub + cs.hw + cs.radialClear, p / 2);
   const RU = KR;

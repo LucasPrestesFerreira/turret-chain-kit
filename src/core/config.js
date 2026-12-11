@@ -68,8 +68,8 @@ export const GROUPS = [
         key: 'bendRadius',
         label: 'Raio de curvatura',
         unit: 'mm',
-        default: 18,
-        help: 'Raio da curva em U, medido no meio da corrente (no eixo dos pinos). Maior: os fios dobram menos, mas a parede fica mais longe e os elos mais compridos.',
+        default: 30,
+        help: 'Raio da curva em U, medido no meio da corrente (no eixo dos pinos). Maior: os fios dobram menos, mas a parede fica mais longe e a corrente mais comprida.',
         kind: 'range',
         scale: 'log',
         min: 5,
@@ -155,9 +155,8 @@ export const FIELDS = GROUPS.flatMap((g) => g.fields.flatMap((f) => (f.kind === 
 /** Fixed design rules (not on the page). */
 export const RULES = {
   stopMarginDeg: 4, // the stops allow this much more bend than the path needs
-  stopMaxDeg: 50, // largest bend per joint (at least 4 links in the U-turn)
+  stopMaxDeg: 30, // largest bend per joint: a round U (7 links or more) with the sides closed
   coverageMin: 0.4, // part of each side the walls must cover with the chain straight
-  maxPitchPerWidth: 4, // links at most 4× longer than wide
   maxLinks: 250, // above this the preview and the STEP files get too heavy
   endArcMaxDeg: 75, // an end of the chain curving more than this does not print standing up
   fixedExitDeg: 180, // where the fixed end sits around the turret (−x)

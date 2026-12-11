@@ -82,7 +82,8 @@ export function buildFixedTerminal(cad, d) {
   // the miter on the right opens to fixedStopR, so the first link goes in along the
   // turned throat (design.js)
   const miters = { ...d, alphaR: d.fixedStopR };
-  const body = cad.sector(0, cy, rIn, rOut, ang(lay.length), -HALF_PI + 0.01).cut(frontOfPin(cad, miters, 0, 2 * hw, hw));
+  // the sector runs 0.5 mm past the pin; the V of the miters is then cut out
+  const body = cad.sector(0, cy, rIn, rOut, ang(lay.length), -HALF_PI + 0.5 / Ro).cut(frontOfPin(cad, miters, 0, 2 * hw, hw + 1));
 
   // Standing on its screw block to print, the keyhole is turned to point straight
   // up: both arms grow from their roots up to their tips, nothing starts in mid-air.
@@ -110,7 +111,7 @@ export function buildHubTerminal(cad, d) {
   const ang = (s) => HALF_PI - s / Ri;
   const rIn = rHub; // against the hub
   const rOut = Ri + hw;
-  const sector = cad.sector(0, cy, rIn, rOut, ang(lay.length), HALF_PI - 0.01).cut(behindPin(cad, d, 0, 2 * hw, hw));
+  const sector = cad.sector(0, cy, rIn, rOut, ang(lay.length), HALF_PI + 0.5 / Ri).cut(behindPin(cad, d, 0, 2 * hw, hw + 1));
 
   // near the pin the male end's inner plates take the place of the outer plates and walls
   const near = (x) => cad.rect(-hw, -3 * hw, x, 3 * hw);

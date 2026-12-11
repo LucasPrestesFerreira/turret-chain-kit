@@ -93,7 +93,6 @@ export function computeDesign(P) {
   if (alphaR > stopMax + 0.01 * DEG) {
     issue('error', 'hub', `Diâmetro interno pequeno demais: cada junta precisaria dobrar ${fmt(alphaR / DEG, 0)}° em volta do cubo (no máximo ${fmt(stopMax / DEG, 0)}°).`);
   }
-  if (p > RULES.maxPitchPerWidth * W + 1e-6) issue('error', 'pitch', 'Raio de curvatura grande demais para esta corrente: os elos ficariam compridos demais.');
   if (!(turn.Awrap > 0 && turn.Bwrap > 0 && turn.geomMax > 0)) issue('error', 'channel', 'Não sobra espaço para a corrente girar: aumente o diâmetro interno.');
   const arcMax = RULES.endArcMaxDeg * DEG + 1e-9;
   if (turn.layH.length / Ri > arcMax || turn.layF.length / Ro > arcMax) {
@@ -117,10 +116,12 @@ export function computeDesign(P) {
   // The link prints lying on its right side (y up). The whole keyhole and its arc
   // slot are turned up by throatTilt so the corner where the throat meets the hole
   // sits at the top of the hole: the lip above the throat then grows out of the arch
-  // over the hole instead of starting in mid-air. The tilt stays inside the left
-  // stop, so the next link can still be pushed in along the throat; the pitch is
-  // chosen so the stop always allows it (sizing.js).
-  const throatTilt = Math.max(0, Math.min(click.tiltFull, alphaL - 2 * DEG));
+  // over the hole instead of starting in mid-air. The next link goes in bent toward
+  // that side as far as its stop lets it (insertAngle) and pushed along the throat;
+  // nothing but its pin touches on the way (tested), so the throat may be turned more
+  // than the stop allows the link to bend.
+  const throatTilt = click.tiltFull;
+  const insertAngle = Math.min(throatTilt, alphaL - 2 * DEG);
   // The lower arm, below the hole in print, runs from its root round to the throat.
   // If its slot ran far past straight down, the bottom of the arm would sag below
   // its root, in mid-air; on big links that is more than a layer, so the slot stops
@@ -133,11 +134,12 @@ export function computeDesign(P) {
 
   // The fixed end prints standing on its screw block; it curves along the wall, so
   // "up" is turned right by the arc it spans. Its keyhole is turned the same way, to
-  // point straight up in print, and its miter on that side opens enough for the first
-  // link to go in bent that much (only at this joint: in use it never bends right).
+  // point straight up in print. The first link goes in bent right as far as its stop
+  // lets it and pushed along that throat, like the others.
   const fixedArc = turn.layF.length / Ro;
   const fixedTilt = -fixedArc;
-  const fixedStopR = Math.max(alphaR, 2 * (fixedArc + 2 * DEG) - alphaR);
+  const fixedInsert = -Math.min(fixedArc, alphaR - 2 * DEG);
+  const fixedStopR = alphaR;
 
   const phiF = RULES.fixedExitDeg * DEG;
   const d = {
@@ -151,12 +153,14 @@ export function computeDesign(P) {
     throat: click.throat,
     cornerAngle: click.cornerAngle,
     throatTilt,
+    insertAngle,
     slotLow,
     entrance: cs.pinR + 0.4 * cs.s, // half width of the keyhole's mouth at the round edge
     cavityW: cs.bi,
     cavityH: cs.hi,
     seat,
     fixedTilt,
+    fixedInsert,
     fixedStopR,
     phiF,
   };

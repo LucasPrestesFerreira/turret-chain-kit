@@ -82,10 +82,11 @@ pino (16%, 22% ou 28% do raio do pino, conforme o aperto). Em volta do furo, um 
 solta um anel com dois braços, que abrem quando o pino passa e fecham atrás dele. Depois do
 clique o pino gira folgado no furo e nada fica forçado.
 
-A fenda e o rasgo são **girados para o lado que dobra mais** (uns 30° a 40°, sempre dentro do
-batente). Assim o elo, impresso deitado de lado, não tem nada começando no ar. Para montar,
-dobre o elo novo para esse lado, quase até o batente, e empurre. Na **ponta fixa**, que
-imprime em pé, a fenda é girada para ficar exatamente na vertical na impressão.
+A fenda e o rasgo são **girados uns 30° a 40° para o lado que dobra mais**. Assim o elo,
+impresso deitado de lado, não tem nada começando no ar. Para montar, dobre o elo novo para esse
+lado até o batente e empurre o pino **na direção da fenda** (ela pode ser mais inclinada que o
+batente: no caminho, só o pino encosta). Na **ponta fixa**, que imprime em pé, a fenda é girada
+para ficar exatamente na vertical na impressão.
 
 Tudo no encaixe cresce com a corrente: o pino acompanha a largura interna, os braços e o rasgo
 acompanham o pino, e as folgas crescem devagar (peça grande encolhe e empena mais). Em elos
@@ -102,8 +103,8 @@ suave, normal e firme (1, 2 e 3 pontos em cima). Imprima ele primeiro e escolha 
 
 | Medida | O que é | O que limita |
 |---|---|---|
-| **Diâmetro interno** | Do cubo, a parte que gira com a torre (10 a 3000 mm) | A ponta do cubo não pode dar mais que 75° de volta nele (senão não imprime em pé), as juntas não dobram mais que 50° em volta dele, e cabe o parafuso |
-| **Raio de curvatura** | Do U, no meio da corrente | Mínimo: cada junta dobra no máximo 50° e as laterais cobrem pelo menos 40% do lado. Máximo: os elos ficam até 4× mais compridos que largos, a ponta da parede imprime em pé e o cubo ainda dá a volta |
+| **Diâmetro interno** | Do cubo, a parte que gira com a torre (10 a 3000 mm) | Mínimo: o dobro do menor raio da corrente, a ponta do cubo não dá mais que 75° de volta nele (senão não imprime em pé) e as juntas não dobram mais que 30° em volta dele. Máximo: meia volta com no máximo 250 elos |
+| **Raio de curvatura** | Do U, no meio da corrente | Mínimo: cada junta dobra no máximo 30° (a curva em U fica redonda, com 7 elos ou mais, e as laterais fechadas). Máximo: metade do diâmetro interno (senão a parede fica desproporcional ao cubo), e a torre ainda tem que girar meia volta |
 | **Quanto a torre gira** | De uma ponta à outra (400° = 200° para cada lado) | O espaço do canal (das pontas e do U) e no máximo 250 elos |
 | **Espessura das paredes** | Das laterais e das chapas de cada elo | De 4% a 50% do tamanho interno (corrente grande pede parede grossa) |
 | **Tamanho interno** | Altura (no sentido do eixo da torre) × largura (de dentro para fora) | Largura de 6 a 150 mm (menos que 6 mm não cabe o pino); altura de um décimo a 4× a largura |
@@ -117,13 +118,14 @@ mostra a faixa permitida de cada medida e avisa quando uma foi ajustada. Voltand
 cima, a de baixo volta ao valor que você tinha escolhido.
 
 Exemplo: cubo de 100 mm e corrente de 10 × 10 mm por dentro não aceitam raio de 10 mm; o mínimo
-é 14 mm, porque com elos desse tamanho cada junta precisaria dobrar mais do que o batente deixa.
+é 26,5 mm. Com menos, cada junta dobraria mais de 30°: a curva em U ficaria com poucos elos, toda
+quebrada, e as laterais de fora abririam a ponto de mostrar os fios.
 
 ## Regras que o gerador segue
 
-- **O passo dos elos sai do raio de curvatura.** O batente da curva em U precisa deixar a
-  fenda do clique inclinar (senão o elo não imprime sem suporte), então raio maior pede elo mais
-  comprido. Raio pequeno usa o passo mínimo que o encaixe permite.
+- **O passo dos elos é sempre o menor que o encaixe permite**, para a curva em U ter o maior
+  número de elos possível. A inclinação da fenda (para imprimir sem suporte) não depende do
+  batente: o elo entra dobrado até o batente e empurrado na direção da fenda.
 - O número de elos é o menor que alcança o giro pedido.
 - Cada junta tem **batentes nos dois sentidos**: as pontas das laterais são cortadas em planos
   que passam pelo pino, então no ângulo-limite as faces encostam inteiras. Um lado trava no
@@ -141,7 +143,8 @@ Exemplo: cubo de 100 mm e corrente de 10 × 10 mm por dentro não aceitam raio d
   degraus por onde os fios passam e nas bordas das janelas. Ficam vivos de propósito as faces
   dos batentes, os cantos onde a fenda encontra o furo (é o que segura o pino) e o furo do pino.
 - **Os testes** sorteiam centenas de combinações (inclusive valores absurdos) e confirmam que
-  tudo o que a tela deixa escolher monta, gira o que foi pedido e respeita os batentes; para
+  tudo o que a tela deixa escolher monta, gira o que foi pedido, respeita os batentes, dobra no
+  máximo 30° por junta e gira pelo menos meia volta; para
   várias medidas, de pequena a industrial, conferem que a corrente fecha em todo o giro, que
   nenhum elo encosta nas pontas, no cubo, na parede ou em outro elo, que as juntas só travam
   depois do ângulo calculado, que o pino só aperta a fenda ao entrar, que os furos dos
@@ -158,9 +161,9 @@ Exemplo: cubo de 100 mm e corrente de 10 × 10 mm por dentro não aceitam raio d
    aberturas para os fios, em frente às janelas das pontas.
 3. Passe os fios por dentro dos elos, como contas num colar, todos virados para o mesmo lado.
 4. Comece pela ponta fixa, **antes de parafusá-la**: o primeiro elo entra dobrado para o lado
-   da parede, no sentido da fenda dela. Depois, cada elo novo entra **dobrado para o lado que
-   dobra mais**, quase até o batente, empurrado no sentido da fenda. Termine encaixando a ponta
-   do cubo no último elo.
+   da parede, até o batente, empurrado na direção da fenda dela. Depois, cada elo novo entra
+   **dobrado para o lado que dobra mais**, até o batente, com o pino empurrado na direção da
+   fenda. Termine encaixando a ponta do cubo no último elo.
 5. Parafuse as pontas por dentro do canal: a fixa na parede, a do cubo no cubo. Os fios saem
    pela janela da parede e entram pela janela do cubo.
 6. Limite o giro da torre à faixa mostrada.

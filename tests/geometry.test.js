@@ -1,9 +1,10 @@
 import { test, assert, near } from './harness.js';
 import { loadCAD } from '../src/deps.js';
-import { DEG } from '../src/core/design.js';
+import { DEG, computeDesign } from '../src/core/design.js';
 import { solvePose } from '../src/core/path.js';
 import { CAD, isValidShape, isVertical, edgePoints } from '../src/geometry/cad.js';
-import { snapRoundedCorners } from '../src/geometry/link.js';
+import { snapRoundedCorners, buildLink } from '../src/geometry/link.js';
+import { resolveParams } from '../src/core/params.js';
 import { fixedFrame, hubFrame, printUpAngle } from '../src/geometry/terminals.js';
 import { generateParts, exportStep, printShape, clickTestItems, PART_ORDER } from '../src/geometry/build.js';
 
@@ -107,6 +108,23 @@ test('clique: todas as pontas e quinas da boca saem arredondadas (pequena, padr�
   }
 });
 
+test('elo: todos os arredondamentos saem, de batente pequeno (6°) a grande (30°)', async () => {
+  const R = await loadCAD();
+  const cad = new CAD(R);
+  const warn = console.warn;
+  let skipped = 0;
+  console.warn = () => skipped++;
+  try {
+    for (const values of [{ bendRadius: 0 }, { innerDiameter: 600, bendRadius: 300 }, { innerDiameter: 3000, bendRadius: 1500 }, SMALL, LARGE]) {
+      skipped = 0;
+      buildLink(cad, computeDesign(resolveParams(values)));
+      assert(!skipped, `${JSON.stringify(values)}: ${skipped} arredondamento(s) falharam`);
+    }
+  } finally {
+    console.warn = warn;
+  }
+});
+
 test('impressão: elo e pontas não têm nada começando no ar (sem suporte)', async () => {
   for (const [values, names] of [[{}, PART_ORDER], [SMALL, PART_ORDER], [{ screwHead: 'flat' }, ['fixedTerminal', 'hubTerminal']], [LARGE, ['link']]]) {
     const { R, shapes, design: d } = await parts(values);
@@ -131,21 +149,22 @@ test('junta entre elos: livre em toda a faixa, batente logo depois', async () =>
 });
 
 test('clique: só o pino aperta a fenda ao empurrar o elo na direção dela', async () => {
-  for (const values of [{}, LARGE]) {
+  for (const values of [{}, LARGE, { innerDiameter: 600, bendRadius: 300 }]) {
     const { R, cad, shapes, design: d } = await parts(values);
     const link = shapes.link;
-    // the next link, bent by the throat's tilt, pushed back along its own axis: its pin
-    // moves along the throat from outside to the hole
+    // the next link, bent as far as its stop lets it toward the throat, pushed along
+    // the throat: its pin moves from outside to the hole
     const a = d.throatTilt;
+    const b = d.insertAngle;
     const pinsVolume = 2 * Math.PI * d.pinR * d.pinR * d.t;
     let squeezed = 0;
-    for (const s of [d.Rf + 1, d.Rf - 0.5, d.reliefR - 0.2, d.holeR + 0.5, d.holeR + 0.2, 0.5]) {
-      const v = overlap(R, link, cad.place(link, d.p + s * Math.cos(a), s * Math.sin(a), a));
+    for (const s of [d.Rf + 1, d.Rf - 0.5, d.reliefR + d.reliefW, d.reliefR - 0.2, d.holeR + 0.5, d.holeR + 0.2, 0.5, 0]) {
+      const v = overlap(R, link, cad.place(link, d.p + s * Math.cos(a), s * Math.sin(a), b));
       assert(v < 0.1 * pinsVolume, `${JSON.stringify(values)}: colisão a ${s.toFixed(2)} mm do furo: ${v.toFixed(3)} mm³`);
       if (s > d.holeR && s < d.reliefR) squeezed = Math.max(squeezed, v);
     }
     assert(squeezed > 0.001 * pinsVolume, `${JSON.stringify(values)}: o pino passou sem apertar: não vai dar clique`);
-    assert(a > 0 && a < d.alphaL, 'a fenda tem que estar dentro do batente');
+    assert(b > 0 && b <= d.alphaL - 2 * DEG + 1e-9, 'o elo entra dobrado dentro do batente');
   }
 });
 
@@ -156,12 +175,13 @@ test('ponta fixa: a fenda fica em pé na impressão e o primeiro elo entra por e
     const term = cad.unplace(shapes.fixedTerminal, f.x, f.y, f.ang);
     // the keyhole points the way the end stands up to print
     near(d.fixedTilt, printUpAngle(d, 'fixed'), 1e-9, 'fenda para cima');
-    // the first link, bent as much as the throat, pushed in along it
+    // the first link, bent toward the throat as far as its stop lets it, pushed in along it
     const a = d.fixedTilt;
+    const b = d.fixedInsert;
     const pins = 2 * Math.PI * d.pinR * d.pinR * d.t;
     let squeezed = 0;
     for (const s of [d.Rf + 1, d.Rf - 0.5, d.reliefR - 0.2, d.holeR + 0.5, d.holeR + 0.2, 0]) {
-      const v = overlap(R, term, cad.place(shapes.link, s * Math.cos(a), s * Math.sin(a), a));
+      const v = overlap(R, term, cad.place(shapes.link, s * Math.cos(a), s * Math.sin(a), b));
       assert(v < 0.1 * pins, `${JSON.stringify(values)}: colisão a ${s.toFixed(2)} mm do furo: ${v.toFixed(3)} mm³`);
       if (s > d.holeR && s < d.reliefR) squeezed = Math.max(squeezed, v);
     }

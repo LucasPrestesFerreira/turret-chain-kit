@@ -153,11 +153,13 @@ entra chanfro de 45°, como na borda de cima das janelas das pontas, que imprime
 
 ## Como montar com a fenda inclinada
 
-Dobre o elo novo para o lado que dobra mais (o batente maior), quase até encostar, e empurre
-o pino para dentro da boca do elo anterior. O pino entra no sentido da fenda e dá o clique.
-Depois a junta gira livre entre os dois batentes. Na ponta fixa a fenda fica na vertical da
-impressão (a ponta imprime em pé), girada para o lado da parede: o primeiro elo entra dobrado
-para esse lado, antes de a ponta ser parafusada.
+Dobre o elo novo para o lado da fenda, até o batente, e empurre o pino para dentro da boca do
+elo anterior, na direção da fenda. O pino entra pela fenda e dá o clique; no caminho, só ele
+encosta, mesmo quando a fenda é mais inclinada que o batente (os testes conferem esse caminho
+com batentes de 6° a 30°). Depois a junta gira livre entre os
+dois batentes. Na ponta fixa a fenda fica na vertical da impressão (a ponta imprime em pé),
+girada para o lado da parede: o primeiro elo entra dobrado para esse lado, antes de a ponta
+ser parafusada.
 
 ## Do pequeno ao industrial
 

@@ -12,8 +12,10 @@ function cableStepPick(d, { front = true } = {}) {
   const r = cableEdgeR(d);
   return (e) => {
     if (!zs.some((z) => inPlaneZ(e, z))) return 0;
-    const { m } = edgePoints(e);
+    const { a, b, m } = edgePoints(e);
     if (!front && m.x > d.xMale - 0.1) return 0;
+    // bits shorter than the rounding (where the tongue meets the wall) are left sharp
+    if (Math.hypot(a.x - b.x, a.y - b.y) < 2 * r) return 0;
     return Math.abs(m.y) < d.hw - d.tw - 0.05 ? r : 0;
   };
 }
