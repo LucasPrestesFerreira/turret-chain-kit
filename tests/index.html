@@ -20,7 +20,8 @@
       const logEl = document.getElementById('log');
       const log = (line) => (logEl.textContent += line + '\n');
       const t0 = performance.now();
-      const results = await run(log);
+      // tests/?only=texto runs only the tests whose name contains it
+      const results = await run(log, new URLSearchParams(location.search).get('only') ?? '');
       results.seconds = ((performance.now() - t0) / 1000).toFixed(1);
       window.__TEST_RESULTS__ = results;
       const s = document.getElementById('summary');

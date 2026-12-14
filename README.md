@@ -11,7 +11,7 @@
 Gerador de **corrente porta-cabos giratória** (*turret chain*) imprimível em 3D, de pequena a
 industrial: leva os cabos de uma base fixa até uma torre que gira nos dois sentidos, sem torcer
 os fios. Você escolhe a torre (diâmetro interno, raio de curvatura, giro) e a corrente (tamanho
-interno, parede, aperto do clique, parafusos); o programa calcula o passo dos elos, quantos elos
+interno, separadores, parede, aperto do clique, parafusos); o programa calcula o passo dos elos, quantos elos
 são necessários e o batente de cada junta, mostra a corrente andando em 3D e gera **arquivos
 STEP** (sólidos exatos) do elo e das duas pontas. Os elos são todos iguais e têm o **pino
 impresso**: um elo entra no outro com um clique, sem pino de metal.
@@ -21,13 +21,10 @@ e o que passa do limite volta para ele, com um aviso dizendo por quê.
 
 Tudo roda **no navegador de quem usa**: a geometria é calculada localmente com o OpenCascade
 (o mesmo núcleo de CAD do FreeCAD, em WebAssembly), nada é enviado a servidor. O site é
-estático e pode ser hospedado em qualquer lugar.
+estático e pode ser hospedado em qualquer lugar. A página está em **português e inglês** (botão
+PT/EN no alto); o `LEIA-ME.txt` do ZIP e os nomes dos arquivos seguem o idioma escolhido.
 
-> *English: browser-based generator of a 3D-printable rotary cable carrier (turret chain), from
-> small to industrial sizes. Identical snap-together links with printed pins and the two chain
-> ends with countersunk or counterbored screw holes, exported as STEP solids (OpenCascade in
-> WebAssembly). Every setting is limited by the others so impossible combinations cannot be
-> picked. Static site, all geometry runs client-side. Apache 2.0.*
+> *English below: [English](#english).*
 
 ## Como funciona
 
@@ -61,8 +58,8 @@ da máquina); o site mostra os dois transparentes e diz as medidas.
 | Peça | O que é | Quantas |
 |---|---|---|
 | **Elo** | Tubo fechado (chapa em cima, chapa embaixo e duas laterais). Atrás tem a língua com um pino impresso para cima e outro para baixo; na frente, a boca redonda com uma fenda em forma de buraco de fechadura | N, todos iguais |
-| **Ponta fixa** | Continua a corrente encostada na parede. Recebe o primeiro elo, tem uma janela para os fios saírem pela parede e um bloco com 2 furos para parafuso | 1 |
-| **Ponta do cubo** | Continua a corrente em volta do cubo. Entra no último elo, tem uma janela para os fios entrarem no cubo e um bloco com 2 furos para parafuso | 1 |
+| **Ponta fixa** | Continua a corrente encostada na parede. Recebe o primeiro elo, tem uma janela para os fios saírem pela parede e um bloco com 1 ou 2 furos para parafuso | 1 |
+| **Ponta do cubo** | Continua a corrente em volta do cubo. Entra no último elo, tem uma janela para os fios entrarem no cubo e um bloco com 1 ou 2 furos para parafuso | 1 |
 
 Os parafusos entram **por dentro do canal**, atravessam o bloco da ponta e rosqueiam na sua
 parede ou no seu cubo. A cabeça fica abaixo da face: num rebaixo (cabeça cilíndrica, allen) ou
@@ -71,8 +68,8 @@ imprimem em pé.
 
 O ZIP traz o **teste do clique**, um STEP de cada peça já virada para a mesa, **todos os elos
 lado a lado** (até 100 elos), o **conjunto montado** (para colocar no seu CAD: Onshape, Fusion,
-SolidWorks), a lista de compras e a montagem (`LEIA-ME.txt`) e os parâmetros usados
-(`parametros.json`). Bambu Studio, OrcaSlicer e PrusaSlicer abrem STEP direto. O botão **Ver um
+SolidWorks), a lista de compras e a montagem (`LEIA-ME.txt`, ou `README.txt` em inglês) e os
+parâmetros usados (`parametros.json`). Bambu Studio, OrcaSlicer e PrusaSlicer abrem STEP direto. O botão **Ver um
 elo** mostra só um elo, grande, para examinar o encaixe.
 
 ### O encaixe com clique
@@ -105,15 +102,21 @@ suave, normal e firme (1, 2 e 3 pontos em cima). Imprima ele primeiro e escolha 
 |---|---|---|
 | **Diâmetro interno** | Do cubo, a parte que gira com a torre (10 a 3000 mm) | Mínimo: o dobro do menor raio da corrente, a ponta do cubo não dá mais que 75° de volta nele (senão não imprime em pé) e as juntas não dobram mais que 30° em volta dele. Máximo: meia volta com no máximo 250 elos |
 | **Raio de curvatura** | Do U, no meio da corrente | Mínimo: cada junta dobra no máximo 30° (a curva em U fica redonda, com 7 elos ou mais, e as laterais fechadas). Máximo: metade do diâmetro interno (senão a parede fica desproporcional ao cubo), e a torre ainda tem que girar meia volta |
-| **Quanto a torre gira** | De uma ponta à outra (400° = 200° para cada lado) | O espaço do canal (das pontas e do U) e no máximo 250 elos |
-| **Espessura das paredes** | Das laterais e das chapas de cada elo | De 4% a 50% do tamanho interno (corrente grande pede parede grossa) |
+| **Quanto a torre gira** | De 0° até esse valor. Em 0° a corrente está enrolada no cubo; o slider "Torre" vai de 0° a esse valor. Os elos sempre alcançam um pouco mais (número inteiro de elos), e essa sobra fica como folga nas duas pontas do giro | O espaço do canal (das pontas e do U) e no máximo 250 elos |
 | **Tamanho interno** | Altura (no sentido do eixo da torre) × largura (de dentro para fora) | Largura de 6 a 150 mm (menos que 6 mm não cabe o pino); altura de um décimo a 4× a largura |
+| **Separadores** | Nenhum, 1, 2 ou 3 chapas horizontais que dividem a altura em andares iguais, para os fios não se misturarem | Cada andar com pelo menos 3 mm de altura; o que não cabe fica bloqueado |
+| **Espessura das paredes** | Das laterais e das chapas de cada elo | De 4% a 50% do tamanho interno (corrente grande pede parede grossa) |
 | **Aperto do clique** | Suave, normal ou firme | Escolha com o teste do clique |
 | **Parafuso** | M2 a M12 | A cabeça cabe no bloco da ponta; nem fino demais (≥ altura/16) nem grosso demais (≤ altura/3) para a corrente |
 | **Tipo de cabeça** | Cilíndrica (allen, DIN 912) ou chata (escareada, DIN 7991) | — |
+| **Quantos por ponta** | 1 ou 2 parafusos em cada ponta | Com 1, as pontas ficam mais curtas e a torre gira um pouco mais (e o cubo pode ser um pouco menor); 2 seguram melhor |
 
-Os limites são calculados nessa ordem: tamanho interno → parede → parafuso → diâmetro interno →
-raio → giro. Mudar uma medida de cima pode empurrar uma de baixo para o novo limite; o painel
+Os separadores têm 60% da espessura da parede (pelo menos 1 mm), vão de uma lateral à outra e
+param antes dos pinos, para não atrapalhar a junta. Imprimem deitados junto com o elo, como as
+laterais.
+
+Os limites são calculados nessa ordem: tamanho interno → parede → separadores → parafuso →
+diâmetro interno → raio → giro. Mudar uma medida de cima pode empurrar uma de baixo para o novo limite; o painel
 mostra a faixa permitida de cada medida e avisa quando uma foi ajustada. Voltando a medida de
 cima, a de baixo volta ao valor que você tinha escolhido.
 
@@ -159,14 +162,16 @@ quebrada, e as laterais de fora abririam a ponto de mostrar os fios.
    de "pé de elefante" do fatiador (0,1 a 0,15 mm) e deixe os suportes **desligados**.
 2. Faça no seu cubo e na sua parede os furos dos parafusos (veja o conjunto montado) e as
    aberturas para os fios, em frente às janelas das pontas.
-3. Passe os fios por dentro dos elos, como contas num colar, todos virados para o mesmo lado.
+3. Passe os fios por dentro dos elos, como contas num colar, todos virados para o mesmo lado
+   (com separadores, cada fio no seu andar).
 4. Comece pela ponta fixa, **antes de parafusá-la**: o primeiro elo entra dobrado para o lado
    da parede, até o batente, empurrado na direção da fenda dela. Depois, cada elo novo entra
    **dobrado para o lado que dobra mais**, até o batente, com o pino empurrado na direção da
    fenda. Termine encaixando a ponta do cubo no último elo.
-5. Parafuse as pontas por dentro do canal: a fixa na parede, a do cubo no cubo. Os fios saem
-   pela janela da parede e entram pela janela do cubo.
-6. Limite o giro da torre à faixa mostrada.
+5. Gire a torre até 0° (a corrente enrolada no cubo, como no conjunto montado) e parafuse as
+   pontas por dentro do canal: a fixa na parede, a do cubo no cubo. Os fios saem pela janela da
+   parede e entram pela janela do cubo.
+6. Limite o giro da torre de 0° ao valor escolhido.
 
 Para soltar um elo, dobre a junta até o batente maior e puxe no sentido da fenda, ou abra os
 braços com uma chave de fenda pequena.
@@ -193,7 +198,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/serve.ps1 -Port 5173
 ```
 
 Depois abra `http://localhost:5173/`. Os testes ficam em `http://localhost:5173/tests/` (levam
-uns 10 minutos: eles montam e fatiam peças de verdade).
+uns 10 minutos: eles montam e fatiam peças de verdade); `tests/?only=parafusos` roda só os que
+têm "parafusos" no nome.
 
 ## Publicar
 
@@ -204,8 +210,10 @@ a branch → main / root*.
 
 ```
 index.html, styles.css   página e estilo
-src/main.js              estado, painéis, worker, animação do giro, downloads
+src/main.js              estado, painéis, worker, animação do giro, downloads, idioma
 src/ui.js                painéis gerados a partir das definições de campo, com os limites
+src/i18n.js              todos os textos da página, em português e inglês
+src/kit.js               parafusos a comprar, nomes dos arquivos e o LEIA-ME do ZIP
 src/viewer.js            prévia 3D (three.js): a corrente no canal ou um elo sozinho
 src/worker.js            geração fora da thread principal
 src/zip.js               escrita do ZIP
@@ -237,6 +245,34 @@ Carregadas de CDN em versões fixas:
 
 - Guia opcional (fundo e parede) para quem não tem onde apoiar a corrente.
 - Batente mecânico de várias voltas e suporte para o sensor de zero da torre.
+
+## English
+
+Browser-based generator of a 3D-printable **rotary cable carrier** (*turret chain*), from small
+to industrial sizes. It carries cables from a fixed base to a turret that turns both ways
+without twisting them. The page is in Portuguese and English (PT/EN switch at the top); the
+README in the ZIP and the file names follow the language you pick.
+
+- **What you set:** inner diameter (the hub, which turns with the turret), bend radius (of the
+  U-turn, on the pin axes), how far the turret turns (from 0° up to that value; at 0° the chain
+  is wrapped around the hub), inner size (height × width), 0 to 3 horizontal separators (levels
+  of at least 3 mm), wall thickness, click tightness (soft, normal, firm), screw size (M2 to M12),
+  head type (socket head or countersunk) and 1 or 2 screws per end.
+- **What you get:** the link pitch, the number of links, the stop of each joint, the chain
+  turning in 3D and **STEP files** (exact solids): the link (all the same, printed lying on its
+  side), the fixed end (screwed to the wall), the hub end, a 3-link click test, all links side
+  by side and the assembly for your CAD, plus the shopping list and assembly steps.
+- **Links snap together** with a printed pin: no metal pins. Print the click test first and pick
+  the tightness that clicked best on your printer.
+- **No part needs supports**, and the tests slice the parts to make sure nothing starts in mid-air.
+- **Every setting is limited by the others** (inner size → wall → separators → screw → inner
+  diameter → bend radius → rotation), so a combination that cannot be built cannot be picked;
+  a note says when a value was moved. The tests draw hundreds of combinations, including absurd
+  ones, and check that everything the page allows builds, turns as far as asked and collides
+  with nothing.
+- Everything runs in your browser (OpenCascade compiled to WebAssembly through replicad, and
+  three.js); nothing is sent to a server. Static site: run `python -m http.server 5173` in the
+  folder (or double-click `abrir.cmd` on Windows) and open `http://localhost:5173/`.
 
 ## Licença
 

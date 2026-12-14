@@ -3,9 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Turret Chain Kit — corrente porta-cabos giratória para torres</title>
+    <title data-i18n="page.title">Turret Chain Kit — corrente porta-cabos giratória para torres</title>
     <meta
       name="description"
+      data-i18n-content="page.description"
       content="Gere no navegador uma corrente porta-cabos giratória (turret chain), de pequena a industrial, imprimível em 3D: elos com pino impresso que encaixam com clique e as duas pontas parafusadas, em STEP."
     />
     <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
@@ -27,31 +28,44 @@
       <code>http://localhost:5173/</code>.
     </div>
     <script>
-      if (location.protocol === 'file:') document.getElementById('file-warning').hidden = false;
+      if (location.protocol === 'file:') {
+        const box = document.getElementById('file-warning');
+        if (!/^pt/i.test(navigator.language || '')) {
+          box.innerHTML =
+            '<strong>This page does not work opened straight from the file.</strong> The browser blocks the generator that way. ' +
+            'On Windows, double-click <code>abrir.cmd</code>, in the same folder as this file. On other systems, run ' +
+            '<code>python -m http.server 5173</code> in this folder and open <code>http://localhost:5173/</code>.';
+        }
+        box.hidden = false;
+      }
     </script>
     <header class="topbar">
       <div class="brand">
         <img src="assets/icon.svg" alt="" width="26" height="26" />
         <span>Turret Chain Kit</span>
       </div>
+      <div class="lang" role="group" aria-label="Idioma" data-i18n-aria-label="page.lang">
+        <button id="lang-pt" type="button" lang="pt-BR" aria-pressed="true" title="Português">PT</button>
+        <button id="lang-en" type="button" lang="en" aria-pressed="false" title="English">EN</button>
+      </div>
     </header>
 
     <main class="layout">
-      <aside class="sidebar" aria-label="Configurações">
+      <aside class="sidebar" aria-label="Configurações" data-i18n-aria-label="page.settings">
         <div class="intro">
-          <p class="summary">Escolha a torre e a corrente, veja girar e baixe as peças para imprimir. Cada medida só vai até onde dá para montar.</p>
-          <button id="reset" type="button" class="link">Restaurar</button>
+          <p class="summary" data-i18n="page.intro">Escolha a torre e a corrente, veja girar e baixe as peças para imprimir. Cada medida só vai até onde dá para montar.</p>
+          <button id="reset" type="button" class="link" data-i18n="page.reset">Restaurar</button>
         </div>
 
         <div id="groups" class="groups"></div>
 
-        <footer class="credits">
+        <footer class="credits" data-i18n="page.credits">
           Tudo roda no seu navegador; nada é enviado a servidor.
           Código aberto sob a licença Apache 2.0.
         </footer>
       </aside>
 
-      <section class="stage" aria-label="Prévia">
+      <section class="stage" aria-label="Prévia" data-i18n-aria-label="page.preview">
         <div id="viewer" class="viewer"></div>
         <details id="info" class="info" hidden></details>
         <div id="status" class="status" role="status">Carregando…</div>
@@ -59,21 +73,21 @@
         <div class="toolbar">
           <div class="angle">
             <button id="play" type="button" class="btn icon" aria-label="Animar giro" aria-pressed="false" disabled></button>
-            <label for="theta">Torre</label>
-            <input id="theta" type="range" min="-180" max="180" step="1" value="0" disabled />
+            <label for="theta" data-i18n="bar.turret">Torre</label>
+            <input id="theta" type="range" min="0" max="360" step="1" value="0" disabled />
             <output id="theta-out" for="theta">0°</output>
           </div>
-          <div class="checks" role="group" aria-label="O que aparece">
-            <label class="check"><input id="show-chain" type="checkbox" /> Corrente</label>
-            <label class="check"><input id="show-guides" type="checkbox" /> Cubo e parede</label>
+          <div class="checks" role="group" aria-label="O que aparece" data-i18n-aria-label="bar.show">
+            <label class="check"><input id="show-chain" type="checkbox" /> <span data-i18n="bar.chain">Corrente</span></label>
+            <label class="check"><input id="show-guides" type="checkbox" /> <span data-i18n="bar.guides">Cubo e parede</span></label>
           </div>
           <button id="view-link" type="button" class="btn" aria-pressed="false" disabled>Ver um elo</button>
-          <button id="fit" type="button" class="btn ghost">Centralizar</button>
+          <button id="fit" type="button" class="btn ghost" data-i18n="bar.fit">Centralizar</button>
           <div class="downloads">
-            <label for="part" class="visually-hidden">Peça para baixar</label>
+            <label for="part" class="visually-hidden" data-i18n="bar.part">Peça para baixar</label>
             <select id="part" class="select" disabled></select>
-            <button id="download" type="button" class="btn primary" disabled>Baixar STEP</button>
-            <button id="download-zip" type="button" class="btn" disabled title="Todas as peças em STEP, a lista de compras e a montagem">
+            <button id="download" type="button" class="btn primary" disabled data-i18n="bar.download">Baixar STEP</button>
+            <button id="download-zip" type="button" class="btn" disabled title="Todas as peças em STEP, a lista de compras e a montagem" data-i18n="bar.zip" data-i18n-title="bar.zipTitle">
               Tudo (.zip)
             </button>
           </div>

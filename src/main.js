@@ -1,15 +1,16 @@
-// App wiring: state, panels, generation worker, viewer, turret animation and downloads.
+// App wiring: state, panels, generation worker, viewer, turret animation, downloads
+// and the language of the page.
 
 import { resolveParams } from './core/params.js';
 import { solvePose } from './core/path.js';
 import { DEG, fmt } from './core/design.js';
-import { CLICK_FITS, SCREW_HEADS, SCREW_LENGTHS } from './core/config.js';
 import { Viewer } from './viewer.js';
 import { zipStore } from './zip.js';
 import { h, ICONS, renderGroups } from './ui.js';
+import { t, setLang, getLang, browserLang, issueText, LANGS } from './i18n.js';
+import { MAX_LINKS_PLATE, screwPlan, headLabel, fitLabel, tag, stepName, readme } from './kit.js';
 
 const STORAGE_KEY = 'turret-chain-kit:v4';
-const MAX_LINKS_PLATE = 100; // same as geometry/build.js (not imported: it pulls in the CAD code)
 const $ = (id) => document.getElementById(id);
 
 function defaultState() {
@@ -20,6 +21,7 @@ function defaultState() {
     part: 'link',
     view: 'assembly',
     show: { chain: true, guides: true },
+    lang: browserLang(),
   };
 }
 
@@ -35,6 +37,7 @@ function loadState() {
 }
 
 const state = loadState();
+setLang(state.lang);
 const save = () => {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -42,6 +45,37 @@ const save = () => {
     // private mode or full storage: settings just won't persist
   }
 };
+
+// ---------- language ----------
+
+/** Words written in index.html: data-i18n (text), data-i18n-aria-label, -title, -content. */
+function applyStatic() {
+  document.documentElement.lang = LANGS[getLang()].locale;
+  for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+  for (const attr of ['aria-label', 'title', 'content']) {
+    const data = `i18n${attr.replace(/(^|-)(\w)/g, (_, __, c) => c.toUpperCase())}`;
+    for (const el of document.querySelectorAll(`[data-i18n-${attr}]`)) el.setAttribute(attr, t(el.dataset[data]));
+  }
+  for (const key of Object.keys(LANGS)) $(`lang-${key}`).setAttribute('aria-pressed', String(key === getLang()));
+  viewer.setLabel(t('page.viewer'));
+}
+
+function setLanguage(lang) {
+  if (lang === getLang()) return;
+  state.lang = lang;
+  setLang(lang);
+  save();
+  applyStatic();
+  render();
+  if (lastResult) renderInfo(lastResult);
+  setDownloads(Boolean(lastResult?.parts));
+  applyView();
+  setPlayIcon();
+  showAngle();
+  setStatus(status.key, status.vars, status.kind);
+}
+
+for (const key of Object.keys(LANGS)) $(`lang-${key}`).addEventListener('click', () => setLanguage(key));
 
 // ---------- rendering ----------
 
@@ -87,9 +121,13 @@ let timer = null;
 let requestId = 0;
 let busyExport = false;
 
-function setStatus(text, kind = '') {
+/** The status line, kept as key + values so it can be worded again in another language. */
+const status = { key: 'status.loading', vars: {}, kind: '' };
+
+function setStatus(key, vars = {}, kind = '') {
+  Object.assign(status, { key, vars, kind });
   const el = $('status');
-  el.textContent = text;
+  el.textContent = t(key, vars);
   el.className = `status ${kind}`;
 }
 
@@ -105,9 +143,9 @@ function generate() {
   }
   inFlight = true;
   dirty = false;
-  setStatus(lastResult ? 'Gerando…' : 'Carregando o OpenCascade (só na primeira vez, leva alguns segundos)…', 'busy');
+  setStatus(lastResult ? 'status.generating' : 'status.loadingCad', {}, 'busy');
   genId = ++requestId;
-  worker.postMessage({ id: genId, type: 'build', request: request() });
+  worker.postMessage({ id: genId, type: 'build', request: request(), lang: getLang() });
 }
 
 const request = () => ({ values: { ...state.values } });
@@ -119,7 +157,7 @@ function exportFiles(which) {
   const id = ++requestId;
   return new Promise((resolve, reject) => {
     exports.set(id, { resolve, reject });
-    worker.postMessage({ id, type: 'export', which, request: request() });
+    worker.postMessage({ id, type: 'export', which, request: request(), lang: getLang() });
   });
 }
 
@@ -138,7 +176,7 @@ worker.onmessage = ({ data }) => {
     return;
   }
   if (data.error) {
-    setStatus(`Erro: ${data.error}`, 'error');
+    setStatus('status.error', { msg: data.error }, 'error');
     return;
   }
   const res = data.result;
@@ -152,42 +190,43 @@ worker.onmessage = ({ data }) => {
     applyView();
     setDownloads(true);
     const tris = Object.values(res.parts).reduce((s, p) => s + p.triangles, 0);
-    setStatus(`Pronto em ${res.ms} ms · ${tris.toLocaleString('pt-BR')} triângulos`, 'ok');
+    setStatus('status.ready', { ms: res.ms, tris }, 'ok');
   } else {
     viewer.clearAll();
     setDownloads(false);
     stopPlaying();
     applyView();
-    setStatus('Não dá para montar com essas medidas', 'error');
+    setStatus('status.cantBuild', {}, 'error');
   }
 };
 
 worker.onerror = (e) => {
   inFlight = false;
-  for (const p of exports.values()) p.reject(new Error('O gerador parou.'));
+  for (const p of exports.values()) p.reject(new Error(t('status.workerStopped')));
   exports.clear();
-  setStatus(`Erro ao carregar o gerador: ${e.message || 'verifique a conexão'}`, 'error');
+  setStatus('status.workerError', { msg: e.message }, 'error');
 };
 
-// ---------- turret angle ----------
+// ---------- turret angle: 0° (chain wrapped round the hub) to the rotation ----------
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const signed = (deg) => (deg > 0.5 ? `+${fmt(deg, 0)}°` : deg < -0.5 ? `−${fmt(-deg, 0)}°` : '0°');
 
 function setupAngle(d) {
   const slider = $('theta');
-  slider.min = String(Math.ceil(d.thetaMin / DEG));
+  slider.min = '0';
   slider.max = String(Math.floor(d.thetaMax / DEG));
-  state.theta = clamp(state.theta, Number(slider.min), Number(slider.max));
-  slider.value = String(state.theta);
+  state.theta = clamp(state.theta, 0, Number(slider.max));
+  slider.value = String(Math.round(state.theta));
 }
+
+const showAngle = () => ($('theta-out').textContent = `${fmt(state.theta, 0)}°`);
 
 function applyPose() {
   if (!lastResult?.parts) return;
   const d = lastResult.design;
   const th = clamp(state.theta * DEG, d.thetaMin, d.thetaMax);
   viewer.setPose(solvePose(d.geom, d.phiH0 + th), th);
-  $('theta-out').textContent = signed(state.theta);
+  showAngle();
 }
 
 $('theta').addEventListener('input', (e) => {
@@ -225,7 +264,7 @@ function frame(t) {
 function setPlayIcon() {
   const b = $('play');
   b.innerHTML = playing ? ICONS.pause : ICONS.play;
-  b.setAttribute('aria-label', playing ? 'Pausar giro' : 'Animar giro');
+  b.setAttribute('aria-label', t(playing ? 'bar.pause' : 'bar.play'));
   b.setAttribute('aria-pressed', String(playing));
 }
 
@@ -254,7 +293,7 @@ function applyView() {
   viewer.setMode(link ? 'link' : 'assembly');
   const button = $('view-link');
   button.setAttribute('aria-pressed', String(link));
-  button.textContent = link ? 'Ver a corrente' : 'Ver um elo';
+  button.textContent = t(link ? 'bar.viewChain' : 'bar.viewLink');
   const ready = Boolean(lastResult?.parts);
   button.disabled = !ready;
   $('theta').disabled = !ready || link;
@@ -269,32 +308,15 @@ $('view-link').addEventListener('click', () => {
   applyView();
 });
 
-// ---------- screws ----------
-
-/** Shortest standard screw for each end: through the end, plus 2× its diameter of thread in your part. */
-function screwPlan(d) {
-  const { seat } = d;
-  const under = seat.head === 'socket' ? seat.depth : 0; // a flat head's length counts the head
-  const thread = 2 * seat.screw.d;
-  const need = (thick) => thick - under + thread;
-  const std = (len) => SCREW_LENGTHS.find((l) => l >= len - 0.01) ?? Math.ceil(len);
-  const fixed = need(d.W + d.radialClear);
-  const hub = need(d.Ri + d.hw - d.rHub);
-  return { thread, fixed: std(fixed), hub: std(hub) };
-}
-
-const headLabel = (d) => SCREW_HEADS[d.seat.head].long;
-
 // ---------- info panel ----------
 
 function renderInfo(res) {
   const d = res.design;
-  const P = d.params;
-  const issues = d.issues.map((i) => h('li', { class: i.level }, i.text));
+  const issues = d.issues.map((i) => h('li', { class: i.level }, issueText(i)));
   const info = $('info');
   if (!res.parts) {
     info.replaceChildren(
-      h('summary', {}, h('span', { class: 'title' }, 'Ajuste as medidas'), h('span', { class: 'sub' }, '')),
+      h('summary', {}, h('span', { class: 'title' }, t('info.adjust')), h('span', { class: 'sub' }, '')),
       h('div', { class: 'info-body' }, h('ul', { class: 'warnings' }, issues)),
     );
     info.open = true;
@@ -303,37 +325,32 @@ function renderInfo(res) {
     return;
   }
   const plan = screwPlan(d);
-  const fit = (CLICK_FITS[P.clickFit] ?? CLICK_FITS.normal).label.toLowerCase();
+  const key = d.seat.screw.key;
+  const head = headLabel(d);
   const screws =
     plan.fixed === plan.hub
-      ? `4 × ${d.seat.screw.key} × ${plan.fixed} mm`
-      : `2 × ${d.seat.screw.key} × ${plan.fixed} mm na parede e 2 × ${d.seat.screw.key} × ${plan.hub} mm no cubo`;
+      ? t('info.screws.same', { total: 2 * plan.count, count: plan.count, key, len: plan.fixed, head })
+      : t('info.screws.diff', { count: plan.count, key, fixed: plan.fixed, hub: plan.hub, head });
   const rows = [
-    ['Elos', `${d.N}, todos iguais, passo de ${fmt(d.p)} mm`],
-    ['Giro', `${fmt(d.rotationDeg, 0)}° (${signed(d.thetaMin / DEG)} a ${signed(d.thetaMax / DEG)})`],
-    ['Cubo', `Ø${fmt(2 * d.rHub)} mm (diâmetro interno)`],
-    ['Parede', `Ø${fmt(2 * d.RWall)} mm por dentro`],
-    ['Corrente', `${fmt(d.H)} × ${fmt(d.W)} mm por fora (altura × largura)`],
-    ['Para os fios', `${fmt(d.cavityH)} × ${fmt(d.cavityW)} mm`],
-    ['Encaixe', `pino impresso de Ø${fmt(2 * d.pinR)} mm, clique ${fit}`],
-    ['Parafusos', `${screws}, ${headLabel(d)}`],
-    ['Plástico', `${fmt(res.massG, 0)} g (100% de preenchimento)`],
+    [t('info.links'), t('info.links.v', { n: d.N, p: d.p })],
+    [t('info.turn'), t('info.turn.v', { rot: d.thetaMax / DEG })],
+    [t('info.hub'), t('info.hub.v', { d: 2 * d.rHub })],
+    [t('info.wall'), t('info.wall.v', { d: 2 * d.RWall })],
+    [t('info.chain'), t('info.chain.v', { h: d.H, w: d.W })],
+    [t('info.space'), t('info.space.v', { h: d.cavityH, w: d.cavityW, n: d.separators.length, level: d.levelH })],
+    [t('info.click'), t('info.click.v', { pin: 2 * d.pinR, fit: fitLabel(d) })],
+    [t('info.screws'), screws],
+    [t('info.plastic'), t('info.plastic.v', { g: res.massG })],
   ];
   const list = h('dl', { class: 'facts' }, rows.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
   info.replaceChildren(
-    h('summary', {}, h('span', { class: 'title' }, `Corrente de ${d.N} elos`), h('span', { class: 'sub' }, `giro de ${fmt(d.rotationDeg, 0)}°`)),
+    h('summary', {}, h('span', { class: 'title' }, t('info.title', { n: d.N })), h('span', { class: 'sub' }, t('info.sub', { rot: d.thetaMax / DEG }))),
     h(
       'div',
       { class: 'info-body' },
       list,
       issues.length ? h('ul', { class: 'warnings' }, issues) : null,
-      h(
-        'p',
-        { class: 'legend' },
-        'A ponta fixa (azul) vai parafusada na parede; a ponta do cubo, no cubo, que gira com a torre. ' +
-          'Cubo e parede aparecem transparentes: são a sua peça. Os parafusos entram por dentro do canal, ' +
-          `com ${fmt(plan.thread, 0)} mm de rosca na sua peça.`,
-      ),
+      h('p', { class: 'legend' }, t('info.legend', { thread: plan.thread })),
     ),
   );
   info.open = state.infoOpen ?? window.innerWidth >= 1200;
@@ -365,23 +382,15 @@ window.addEventListener('resize', updateInsets);
 
 // ---------- downloads ----------
 
+/** Download choices: label with the design (d) or without it (generic), in the page's language. */
 const PART_CHOICES = [
-  { value: 'clickTest', label: () => 'Teste do clique (3 elos, imprima primeiro)', generic: 'Teste do clique' },
-  { value: 'link', label: (d) => `Elo (imprima ${d.N})`, generic: 'Elo' },
-  { value: 'links', label: (d) => `Todos os ${d.N} elos lado a lado`, generic: 'Todos os elos lado a lado', fits: (d) => d.N <= MAX_LINKS_PLATE },
-  { value: 'fixedTerminal', label: () => 'Ponta fixa (na parede)', generic: 'Ponta fixa (na parede)' },
-  { value: 'hubTerminal', label: () => 'Ponta do cubo', generic: 'Ponta do cubo' },
-  { value: 'assembly', label: () => 'Conjunto montado (para o CAD)', generic: 'Conjunto montado' },
+  { value: 'clickTest', label: () => t('dl.clickTest'), generic: () => t('dl.clickTest.short') },
+  { value: 'link', label: (d) => t('dl.link', { n: d.N }), generic: () => t('dl.link.short') },
+  { value: 'links', label: (d) => t('dl.links', { n: d.N }), generic: () => t('dl.links.short'), fits: (d) => d.N <= MAX_LINKS_PLATE },
+  { value: 'fixedTerminal', label: () => t('dl.fixed'), generic: () => t('dl.fixed') },
+  { value: 'hubTerminal', label: () => t('dl.hub'), generic: () => t('dl.hub') },
+  { value: 'assembly', label: () => t('dl.assembly'), generic: () => t('dl.assembly.short') },
 ];
-
-const FILE_NAMES = {
-  link: (d) => `elo-x${d.N}`,
-  links: (d) => `elos-${d.N}-lado-a-lado`,
-  fixedTerminal: () => 'ponta-fixa',
-  hubTerminal: () => 'ponta-cubo',
-  assembly: () => 'conjunto-montado',
-  clickTest: () => 'teste-do-clique',
-};
 
 const choicesFor = (d) => PART_CHOICES.filter((c) => !c.fits || !d || c.fits(d));
 
@@ -390,15 +399,12 @@ function setDownloads(on) {
   const d = on ? lastResult?.design : null;
   const choices = choicesFor(d);
   if (!choices.some((c) => c.value === state.part)) state.part = 'link';
-  sel.replaceChildren(...choices.map((c) => h('option', { value: c.value, selected: c.value === state.part }, d ? c.label(d) : c.generic)));
+  sel.replaceChildren(...choices.map((c) => h('option', { value: c.value, selected: c.value === state.part }, d ? c.label(d) : c.generic())));
   sel.disabled = !on;
   $('download').disabled = !on || busyExport;
   $('download-zip').disabled = !on || busyExport;
 }
 
-const num = (v) => String(v).replace('.', ',');
-const tag = (d) => `d${num(d.params.innerDiameter)}-r${num(d.params.bendRadius)}-${num(d.params.innerHeight)}x${num(d.params.innerWidth)}`;
-const stepName = (d, which) => `turret-chain-${tag(d)}-${FILE_NAMES[which](d)}.step`;
 
 function saveBlob(blob, name) {
   const url = URL.createObjectURL(blob);
@@ -409,78 +415,17 @@ function saveBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-function readme(d, massG) {
-  const P = d.params;
-  const plan = screwPlan(d);
-  const s = d.seat.screw.key;
-  const lines = [
-    'Turret Chain Kit — corrente porta-cabos giratória para torres',
-    '',
-    `Cubo Ø${fmt(2 * d.rHub)} mm, parede Ø${fmt(2 * d.RWall)} mm por dentro, raio de curvatura ${fmt(P.bendRadius)} mm.`,
-    `Giro de ${fmt(d.rotationDeg, 0)}° (${signed(d.thetaMin / DEG)} a ${signed(d.thetaMax / DEG)} a partir do meio).`,
-    `Corrente: ${d.N} elos de passo ${fmt(d.p)} mm, ${fmt(d.H)} × ${fmt(d.W)} mm por fora (altura × largura),`,
-    `${fmt(d.cavityH)} × ${fmt(d.cavityW)} mm por dentro, paredes de ${fmt(P.wallThickness)} mm.`,
-    '',
-    'Arquivos STEP (sólidos exatos; abrem no Bambu Studio, Orca, PrusaSlicer, Fusion, Onshape, SolidWorks):',
-    `  ${stepName(d, 'clickTest')}: 3 elos para testar o aperto do clique (1, 2 e 3 pontos = suave, normal, firme).`,
-    `  ${stepName(d, 'link')}: um elo, já deitado de lado para imprimir. Imprima ${d.N}.`,
-    ...(d.N <= MAX_LINKS_PLATE ? [`  ${stepName(d, 'links')}: os ${d.N} elos lado a lado.`] : []),
-    '  ponta-fixa, ponta-cubo: as duas pontas da corrente, em pé sobre o bloco dos parafusos.',
-    `  ${stepName(d, 'assembly')}: tudo montado com a torre no meio do giro, para colocar no seu CAD.`,
-    '',
-    'O que você faz na sua peça:',
-    `  Cubo de Ø${fmt(2 * d.rHub)} mm, que gira com a torre, e parede de Ø${fmt(2 * d.RWall)} mm por dentro, fixa,`,
-    `  com pelo menos ${fmt(Math.ceil(d.H + 1), 0)} mm de altura e um fundo plano onde a corrente desliza.`,
-    `  Dois furos para ${s} na parede e dois no cubo (veja o conjunto montado), com ${fmt(plan.thread, 0)} mm de rosca`,
-    '  ou porca. A saída dos fios: uma abertura na parede e outra no cubo, em frente às janelas das pontas.',
-    '',
-    'Impressão: sem suporte, peças já viradas para a mesa.',
-    '  Elos: PETG (PLA serve, mas é mais quebradiço), camada de 0,12 a 0,16 mm, 3 perímetros, 20% de preenchimento.',
-    '  Pontas: 0,2 mm de camada serve, 4 perímetros.',
-    '  Ligue a compensação de "pé de elefante" do fatiador (0,1 a 0,15 mm).',
-    '  Deixe os suportes DESLIGADOS: nenhuma peça precisa, e suporte dentro do clique não sai.',
-    'Os elos têm o pino impresso: não precisa de pino de metal nem de filamento.',
-    '',
-    'Antes de tudo, imprima o teste do clique (3 elos com 1, 2 e 3 pontos em cima = suave, normal, firme).',
-    '  Empurre o pino de um elo na boca de cada um. Escolha o que entrou com um clique nítido sem forçar e',
-    `  que gira solto depois. Ajuste "Aperto do clique" no site para esse valor (agora: ${(CLICK_FITS[P.clickFit] ?? CLICK_FITS.normal).label}) e baixe as peças.`,
-    '',
-    'Comprar / separar:',
-    plan.fixed === plan.hub
-      ? `  4 parafusos ${s} × ${plan.fixed} mm, ${headLabel(d)}: 2 na parede, 2 no cubo.`
-      : `  2 parafusos ${s} × ${plan.fixed} mm (parede) e 2 × ${plan.hub} mm (cubo), ${headLabel(d)}.`,
-    `  O comprimento conta ${fmt(plan.thread, 0)} mm de rosca na sua peça; ajuste à espessura dela.`,
-    '',
-    'Montagem:',
-    '  1. Passe os fios por dentro dos elos, como contas num colar, todos virados para o mesmo lado.',
-    '  2. Empurre o pino de um elo na boca do elo da frente (a que tem a fenda) até dar o clique.',
-    '     A fenda é inclinada: dobre o elo novo para o lado que dobra mais, até o batente, e',
-    '     empurre o pino na direção da fenda. Comece pela ponta fixa ANTES de parafusá-la: o',
-    '     primeiro elo entra nela dobrado para o lado da parede, empurrado na direção da fenda.',
-    '     Termine na ponta do cubo.',
-    '  3. Parafuse as pontas por dentro do canal: a fixa na parede, a do cubo no cubo.',
-    '  4. Saia com os fios pelas janelas: na parede e para dentro do cubo.',
-    '  5. Limite o giro da torre à faixa acima.',
-    '',
-    'Para soltar um elo: dobre a junta até o batente maior e puxe no sentido da fenda, ou abra os braços com uma chave de fenda pequena.',
-    '',
-    `Plástico estimado: ${fmt(massG, 0)} g com 100% de preenchimento.`,
-  ];
-  if (d.issues.length) lines.push('', 'Avisos:', ...d.issues.map((i) => `  - ${i.text}`));
-  return lines.join('\r\n');
-}
-
 async function withExport(label, job) {
   if (busyExport || !lastResult?.parts) return;
   busyExport = true;
   setDownloads(true);
-  const before = $('status').textContent;
-  setStatus(label, 'busy');
+  const before = { ...status };
+  setStatus(label, {}, 'busy');
   try {
     await job();
-    setStatus(before, 'ok');
+    setStatus(before.key, before.vars, 'ok');
   } catch (err) {
-    setStatus(`Erro ao gerar o STEP: ${err.message}`, 'error');
+    setStatus('status.stepError', { msg: err.message }, 'error');
   } finally {
     busyExport = false;
     setDownloads(Boolean(lastResult?.parts));
@@ -493,7 +438,7 @@ $('part').addEventListener('change', (e) => {
 });
 
 $('download').addEventListener('click', () =>
-  withExport('Gerando o STEP…', async () => {
+  withExport('status.stepOne', async () => {
     const d = lastResult.design;
     const which = state.part;
     const [file] = await exportFiles([which]);
@@ -502,14 +447,14 @@ $('download').addEventListener('click', () =>
 );
 
 $('download-zip').addEventListener('click', () =>
-  withExport('Gerando os STEP de todas as peças…', async () => {
+  withExport('status.stepAll', async () => {
     const d = lastResult.design;
     const massG = lastResult.massG;
     const got = await exportFiles(choicesFor(d).map((c) => c.value));
     const files = got.map((f) => ({ name: stepName(d, f.which), data: f.bytes }));
-    files.push({ name: 'LEIA-ME.txt', data: readme(d, massG) });
+    files.push({ name: t('file.readme'), data: readme(d, massG) });
     const { limits, notes, ...params } = d.params;
-    files.push({ name: 'parametros.json', data: JSON.stringify({ values: state.values, params }, null, 2) });
+    files.push({ name: t('file.params'), data: JSON.stringify({ values: state.values, params }, null, 2) });
     saveBlob(new Blob([zipStore(files)], { type: 'application/zip' }), `turret-chain-${tag(d)}.zip`);
   }),
 );
@@ -527,6 +472,8 @@ for (const key of ['chain', 'guides']) {
 $('fit').addEventListener('click', () => viewer.fit());
 $('reset').addEventListener('click', resetAll);
 
+applyStatic();
+setStatus('status.loading');
 setPlayIcon();
 viewer.setVisible(state.show);
 applyView();

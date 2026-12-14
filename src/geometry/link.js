@@ -67,6 +67,23 @@ export function roundSnapMouth(shape, d, px, tilt = 0) {
   return out;
 }
 
+/**
+ * Horizontal separators: plates across the inner height, joined to both side walls.
+ * Their ends are cut on the miter planes like the walls (so the joints turn just as
+ * freely) and kept a little clear of the pin axes, where the plates of two links meet.
+ * Printed with the link on its side they stand upright: no overhang.
+ */
+function separators(cad, d, hex) {
+  if (!d.separators.length) return [];
+  const { p, hw, tw } = d;
+  const r = Math.max(1, 0.2 * hw);
+  const outline = hex
+    .intersect(cad.rect(-1, -(hw - tw / 2), p + 1, hw - tw / 2))
+    .cut(cad.circle(r, 0, 0))
+    .cut(cad.circle(r, p, 0));
+  return d.separators.map((z) => cad.prism(outline, z, z + d.sepT));
+}
+
 export function buildLink(cad, d) {
   const { p, Rf, xJoggle } = d;
   const L = levels(d);
@@ -84,6 +101,7 @@ export function buildLink(cad, d) {
     ...joggle(cad, d, 0),
     ...outerPlates(cad, d, plate),
     cad.prism(walls, L.outerBottom[0], L.outerTop[1]),
+    ...separators(cad, d, hex),
   ]);
   // both roundings in one pass (faster); one at a time if that fails
   const cable = cableStepPick(d);

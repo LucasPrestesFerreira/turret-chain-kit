@@ -7,16 +7,14 @@ import { solvePose } from '../core/path.js';
 import { CAD, meshData, isValidShape } from './cad.js';
 import { buildLink, linkPrintPose, markDots } from './link.js';
 import { CLICK_FITS } from '../core/config.js';
+import { t } from '../i18n.js';
 import { buildFixedTerminal, buildHubTerminal, fixedFrame, hubFrame, terminalPrintPose } from './terminals.js';
 
 /** The parts: the link (all the same) and the two ends of the chain. */
 export const PART_ORDER = ['link', 'fixedTerminal', 'hubTerminal'];
 
-export const PART_LABELS = {
-  link: 'Elo',
-  fixedTerminal: 'Ponta fixa',
-  hubTerminal: 'Ponta do cubo',
-};
+/** Part names, in the language set with setLang (i18n.js). */
+const partLabel = (name) => t({ link: 'dl.link.short', fixedTerminal: 'dl.fixed', hubTerminal: 'dl.hub' }[name]);
 
 /** Colours used in the STEP assembly (the viewer has its own). */
 export const PART_COLORS = {
@@ -26,7 +24,7 @@ export const PART_COLORS = {
 };
 
 /** Above this many links, the STEP with all of them side by side is not offered (too heavy). */
-export const MAX_LINKS_PLATE = 100;
+export { MAX_LINKS_PLATE } from '../kit.js';
 
 /** Builds the solids in assembly position (hub at turret angle 0). The link stays in its own frame. */
 export function buildShapes(R, design) {
@@ -56,8 +54,8 @@ export function generateParts(R, request) {
   for (const name of PART_ORDER) {
     const shape = shapes[name];
     const solids = [...R.iterTopo(shape.wrapped, 'solid')].length;
-    if (solids !== 1) throw new Error(`A peça ${PART_LABELS[name]} saiu com ${solids} corpos.`);
-    if (!isValidShape(shape)) throw new Error(`A peça ${PART_LABELS[name]} saiu com a geometria quebrada.`);
+    if (solids !== 1) throw new Error(t('err.solids', { part: partLabel(name), n: solids }));
+    if (!isValidShape(shape)) throw new Error(t('err.broken', { part: partLabel(name) }));
     parts[name] = meshData(R, shape, tolerance, 12);
   }
   const volume = Object.entries(parts).reduce((s, [name, p]) => s + p.volume * (name === 'link' ? design.N : 1), 0);
@@ -101,7 +99,7 @@ export function linksPlate(R, design, shapes) {
   return R.makeCompound(copies);
 }
 
-/** Every part in place, links in the middle of the turn (turret angle 0). */
+/** Every part in place, with the turret at 0° (start of its travel). */
 export function assemblyItems(R, design, shapes) {
   const pose = solvePose(design.geom, design.phiH0);
   const items = [];
@@ -109,10 +107,10 @@ export function assemblyItems(R, design, shapes) {
   if (pose.ok) {
     for (let i = 0; i < design.N; i++) {
       const link = cad.place(shapes.link, pose.pivots[2 * i], pose.pivots[2 * i + 1], pose.dirs[i]);
-      items.push({ shape: link, name: `elo-${String(i + 1).padStart(3, '0')}`, color: PART_COLORS.link });
+      items.push({ shape: link, name: t('step.linkN', { i: String(i + 1).padStart(3, '0') }), color: PART_COLORS.link });
     }
   }
-  for (const name of ['fixedTerminal', 'hubTerminal']) items.push({ shape: shapes[name], name: STEP_NAMES[name], color: PART_COLORS[name] });
+  for (const name of ['fixedTerminal', 'hubTerminal']) items.push({ shape: shapes[name], name: stepName(name), color: PART_COLORS[name] });
   return items;
 }
 
@@ -125,34 +123,28 @@ export function clickTestItems(R, design) {
   const cad = new CAD(R);
   const items = [];
   let x = 0;
-  Object.entries(CLICK_FITS).forEach(([key, fit], i) => {
+  Object.keys(CLICK_FITS).forEach((key, i) => {
     // the click (throat width and tilt) follows the fit; the pitch does not (sizing.js)
     const d = computeDesign({ ...design.params, clickFit: key });
     const link = cad.subtract(buildLink(cad, d), markDots(cad, d, i + 1));
     const shape = lift(linkPrintPose(link, d));
     const [min, max] = shape.boundingBox.bounds;
-    items.push({ shape: shape.translate([x - min[0], 0, 0]), name: `teste-${fit.label.toLowerCase()}-${i + 1}-ponto${i ? 's' : ''}`, color: PART_COLORS.link, key });
+    items.push({ shape: shape.translate([x - min[0], 0, 0]), name: t('step.test', { fit: t(`opt.clickFit.${key}`).toLowerCase(), n: i + 1 }), color: PART_COLORS.link, key });
     x += max[0] - min[0] + Math.max(4, 0.2 * design.W);
   });
   return items;
 }
 
-export const STEP_NAMES = {
-  link: 'elo',
-  links: 'elos-lado-a-lado',
-  fixedTerminal: 'ponta-fixa',
-  hubTerminal: 'ponta-cubo',
-  assembly: 'montagem',
-  clickTest: 'teste-do-clique',
-};
+/** Name of a part inside a STEP file. */
+export const stepName = (which) => t(`step.${which}`);
 
-/** STEP file (bytes) for one download choice. */
+/** STEP file (bytes) for one download choice; names inside it follow the language set with setLang. */
 export async function exportStep(R, design, shapes, which) {
   let items;
   if (which === 'assembly') items = assemblyItems(R, design, shapes);
   else if (which === 'clickTest') items = clickTestItems(R, design);
-  else if (which === 'links') items = [{ shape: linksPlate(R, design, shapes), name: STEP_NAMES.links, color: PART_COLORS.link }];
-  else items = [{ shape: printShape(R, design, shapes, which), name: STEP_NAMES[which], color: PART_COLORS[which] }];
+  else if (which === 'links') items = [{ shape: linksPlate(R, design, shapes), name: stepName('links'), color: PART_COLORS.link }];
+  else items = [{ shape: printShape(R, design, shapes, which), name: stepName(which), color: PART_COLORS[which] }];
   const blob = R.exportSTEP(items, { unit: 'MM' });
   return new Uint8Array(await blob.arrayBuffer());
 }

@@ -3,16 +3,18 @@
 
 import { loadCAD } from './deps.js';
 import { generateParts, exportStep } from './geometry/build.js';
+import { setLang, t } from './i18n.js';
 
 let last = null; // { key, design, shapes }
 
 async function handle(msg) {
   const R = await loadCAD();
+  setLang(msg.lang); // error messages and the names inside STEP files
   const key = JSON.stringify(msg.request);
   if (msg.type === 'export') {
     if (!last || last.key !== key) {
       const res = generateParts(R, msg.request);
-      if (!res.shapes) throw new Error('Não dá para montar com essas medidas.');
+      if (!res.shapes) throw new Error(t('status.cantBuild'));
       last = { key, design: res.design, shapes: res.shapes };
     }
     const files = [];

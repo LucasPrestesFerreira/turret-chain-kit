@@ -9,7 +9,7 @@
 
 import { solvePose } from './path.js';
 import { RULES } from './config.js';
-import { DEG, section, clickOf, screwSeat, turnLimits, stopMaxFor } from './sizing.js';
+import { DEG, section, clickOf, screwSeat, turnLimits, stopMaxFor, separatorLevels, levelHeight } from './sizing.js';
 import { fmt } from './format.js';
 
 export { DEG, fmt };
@@ -75,12 +75,14 @@ function findRange(d, g) {
 /** All derived values and checks for a resolved parameter set (core/params.js). */
 export function computeDesign(P) {
   const issues = [];
-  const issue = (level, code, text) => issues.push({ level, code, text });
+  // text: Portuguese, for the tests and as a fallback; the page words code + vars (i18n.js)
+  const issue = (level, code, text, vars = {}) => issues.push({ level, code, text, vars });
 
   const cs = section(P);
   const click = clickOf(cs, P.clickFit);
-  const seat = screwSeat(P.screw, P.screwHead);
-  const turn = turnLimits(cs, seat, P.innerDiameter, P.bendRadius);
+  const count = P.screwCount === 1 ? 1 : 2;
+  const seat = { ...screwSeat(P.screw, P.screwHead), count };
+  const turn = turnLimits(cs, seat, P.innerDiameter, P.bendRadius, count);
   const { p, Ri, Ro, RU, alphaL, alphaR } = turn;
   const { W } = cs;
 
@@ -88,10 +90,10 @@ export function computeDesign(P) {
   const stopMax = stopMaxFor(cs, p);
   if (!cs.ok) issue('error', 'joint', 'A corrente é pequena demais para o encaixe: aumente a largura interna.');
   if (alphaL > stopMax + 0.01 * DEG) {
-    issue('error', 'bend', `Raio de curvatura pequeno demais: cada junta precisaria dobrar ${fmt(alphaL / DEG, 0)}° (no máximo ${fmt(stopMax / DEG, 0)}°).`);
+    issue('error', 'bend', `Raio de curvatura pequeno demais: cada junta precisaria dobrar ${fmt(alphaL / DEG, 0)}° (no máximo ${fmt(stopMax / DEG, 0)}°).`, { a: alphaL / DEG, max: stopMax / DEG });
   }
   if (alphaR > stopMax + 0.01 * DEG) {
-    issue('error', 'hub', `Diâmetro interno pequeno demais: cada junta precisaria dobrar ${fmt(alphaR / DEG, 0)}° em volta do cubo (no máximo ${fmt(stopMax / DEG, 0)}°).`);
+    issue('error', 'hub', `Diâmetro interno pequeno demais: cada junta precisaria dobrar ${fmt(alphaR / DEG, 0)}° em volta do cubo (no máximo ${fmt(stopMax / DEG, 0)}°).`, { a: alphaR / DEG, max: stopMax / DEG });
   }
   if (!(turn.Awrap > 0 && turn.Bwrap > 0 && turn.geomMax > 0)) issue('error', 'channel', 'Não sobra espaço para a corrente girar: aumente o diâmetro interno.');
   const arcMax = RULES.endArcMaxDeg * DEG + 1e-9;
@@ -107,7 +109,7 @@ export function computeDesign(P) {
   const coverageL = wallLenL / p;
   const coverageR = wallLenR / p;
   if (Math.min(coverageL, coverageR) < RULES.coverageMin - 1e-6) {
-    issue('warn', 'coverage', `Ficam vãos de ${fmt(W * Math.max(eL, eR))} mm entre as laterais dos elos.`);
+    issue('warn', 'coverage', `Ficam vãos de ${fmt(W * Math.max(eL, eR))} mm entre as laterais dos elos.`, { v: W * Math.max(eL, eR) });
   }
 
   // Joint and click at this pitch (see geometry/joint.js).
@@ -157,6 +159,9 @@ export function computeDesign(P) {
     insertAngle,
     slotLow,
     entrance: cs.pinR + 0.4 * cs.s, // half width of the keyhole's mouth at the round edge
+    // horizontal separators: bottom of each plate, and the height of each level
+    separators: separatorLevels(cs, P.separators ?? 0),
+    levelH: levelHeight(cs, P.separators ?? 0),
     cavityW: cs.bi,
     cavityH: cs.hi,
     seat,
@@ -195,18 +200,23 @@ export function computeDesign(P) {
   }
 
   const geom = { Ri, Ro, RU, Rm: turn.Rm, pitch: p, N, phiF };
-  // phiH0: where the hub end of the chain is with the turret at 0° (the middle of the turn)
+  // The turret turns from 0° to rotationDeg. N links reach a little more than asked
+  // (reachDeg, whole links); the travel sits in the middle of it, so neither end of
+  // it is the chain's limit. phiH0: where the hub end of the chain is with the turret
+  // at 0°, the start of its travel, with the chain wrapped round the hub.
   let phiH0 = phiF;
   let thetaMin = 0;
   let thetaMax = 0;
   let rotationDeg = 0;
+  let reachDeg = 0;
   let maxJointL = 0;
   let maxJointR = 0;
   if (range.ok) {
-    phiH0 = 0.5 * (range.lo + range.hi);
-    thetaMin = range.lo - phiH0;
-    thetaMax = range.hi - phiH0;
-    rotationDeg = (range.hi - range.lo) / DEG;
+    const reach = range.hi - range.lo;
+    thetaMax = Math.min(reach, P.rotationDeg * DEG);
+    phiH0 = range.lo + (reach - thetaMax) / 2;
+    rotationDeg = thetaMax / DEG;
+    reachDeg = reach / DEG;
     for (let i = 0; i <= 24; i++) {
       const pose = solvePose(geom, range.lo + ((range.hi - range.lo) * i) / 24);
       if (!pose.ok) continue;
@@ -215,8 +225,8 @@ export function computeDesign(P) {
         if (-j > maxJointR) maxJointR = -j;
       }
     }
-    if (rotationDeg < P.rotationDeg - 0.5) {
-      issue('warn', 'rotation', `Com essas medidas a corrente gira ${fmt(rotationDeg, 0)}° (você pediu ${fmt(P.rotationDeg, 0)}°).`);
+    if (reachDeg < P.rotationDeg - 0.5) {
+      issue('warn', 'rotation', `Com essas medidas a corrente gira ${fmt(reachDeg, 0)}° (você pediu ${fmt(P.rotationDeg, 0)}°).`, { v: reachDeg, asked: P.rotationDeg });
     }
     if (maxJointL > alphaL + 0.5 * DEG || maxJointR > alphaR + 0.5 * DEG) {
       issue('warn', 'joint-limit', 'Em algum ponto do giro uma junta passa do batente.');
@@ -235,6 +245,7 @@ export function computeDesign(P) {
     thetaMin,
     thetaMax,
     rotationDeg,
+    reachDeg,
     rotationMaxDeg: turn.max / DEG,
     maxJointL,
     maxJointR,

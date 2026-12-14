@@ -239,6 +239,36 @@ input[type='range'] {
 
 .segmented button:disabled {
   cursor: not-allowed;
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+
+/* language switch, at the right of the top bar */
+.lang {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+}
+
+.lang button {
+  padding: 4px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  cursor: pointer;
+}
+
+.lang button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--text);
 }
 
 /* ---------- kit panel ---------- */

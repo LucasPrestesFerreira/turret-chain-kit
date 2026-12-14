@@ -7,6 +7,7 @@ import { snapRoundedCorners, buildLink } from '../src/geometry/link.js';
 import { resolveParams } from '../src/core/params.js';
 import { fixedFrame, hubFrame, printUpAngle } from '../src/geometry/terminals.js';
 import { generateParts, exportStep, printShape, clickTestItems, PART_ORDER } from '../src/geometry/build.js';
+import { setLang, getLang } from '../src/i18n.js';
 
 const TOL = 1e-3; // mm³: what counts as "not touching"
 
@@ -14,6 +15,8 @@ const TOL = 1e-3; // mm³: what counts as "not touching"
 const SMALL = { innerWidth: 6, innerHeight: 4, wallThickness: 1.2, innerDiameter: 34, bendRadius: 10, rotationDeg: 200 };
 const LARGE = { innerWidth: 30, innerHeight: 20, wallThickness: 2.5, innerDiameter: 300, bendRadius: 50, rotationDeg: 400, screw: 'M5' };
 const INDUSTRIAL = { innerWidth: 100, innerHeight: 80, wallThickness: 5, innerDiameter: 1500, bendRadius: 200, rotationDeg: 360, screw: 'M8', screwHead: 'flat' };
+// a tall chain with 3 separators, and one screw per end
+const LEVELS = { innerWidth: 12, innerHeight: 20, separators: 3, screwCount: 1 };
 
 const cache = new Map();
 /** Builds (once per set of values) the solids and meshes. */
@@ -82,6 +85,25 @@ test('peças do padrão: elo e duas pontas, um sólido válido cada', async () =
   }
 });
 
+test('separadores: chapas horizontais inteiras no elo, entre as paredes, nos andares certos', async () => {
+  const plain = await parts({ innerWidth: 12, innerHeight: 20 });
+  const { R, shapes, parts: p, design: d } = await parts(LEVELS);
+  assert(d.separators.length === 3 && isValidShape(shapes.link), 'elo com 3 separadores');
+  assert(p.link.volume > plain.parts.link.volume + 1, 'separadores somam plástico');
+  // in the middle of the link: plastic in each separator, air in each level
+  const x = d.p / 2;
+  const box = (z0, z1) => R.makeBox([x - 0.2, -0.2, z0], [x + 0.2, 0.2, z1]);
+  for (const z of d.separators) {
+    const v = overlap(R, shapes.link, box(z + 0.05, z + d.sepT - 0.05));
+    assert(v > 0.9 * 0.16 * (d.sepT - 0.1), `sem separador em z=${z.toFixed(2)}`);
+  }
+  let z = 2 * d.t + d.c;
+  for (const top of [...d.separators, z + d.cavityH]) {
+    assert(overlap(R, shapes.link, box(z + 0.05, top - 0.05)) < TOL, `andar de z=${z.toFixed(2)} a ${top.toFixed(2)} não está livre`);
+    z = top + d.sepT;
+  }
+});
+
 test('elo: em cima e embaixo fechados entre a língua e a chapa de fora (sem meia-lua aberta)', async () => {
   for (const values of [{}, SMALL, LARGE]) {
     const { R, shapes, design: d } = await parts(values);
@@ -140,7 +162,7 @@ test('elo: todos os arredondamentos saem, de batente pequeno (6°) a grande (30�
 });
 
 test('impressão: elo e pontas não têm nada começando no ar (sem suporte)', async () => {
-  for (const [values, names] of [[{}, PART_ORDER], [SMALL, PART_ORDER], [{ screwHead: 'flat' }, ['fixedTerminal', 'hubTerminal']], [LARGE, ['link']]]) {
+  for (const [values, names] of [[{}, PART_ORDER], [SMALL, PART_ORDER], [{ screwHead: 'flat' }, ['fixedTerminal', 'hubTerminal']], [LARGE, ['link']], [LEVELS, PART_ORDER]]) {
     const { R, shapes, design: d } = await parts(values);
     for (const name of names) {
       const found = islands(R, printShape(R, d, shapes, name), values === LARGE ? 0.3 : 0.2);
@@ -150,7 +172,7 @@ test('impressão: elo e pontas não têm nada começando no ar (sem suporte)', a
 });
 
 test('junta entre elos: livre em toda a faixa, batente logo depois', async () => {
-  for (const values of [{}, SMALL]) {
+  for (const values of [{}, SMALL, LEVELS]) {
     const { R, cad, shapes, design: d } = await parts(values);
     const link = shapes.link;
     const at = (deg) => overlap(R, link, cad.place(link, d.p, 0, deg * DEG));
@@ -163,7 +185,7 @@ test('junta entre elos: livre em toda a faixa, batente logo depois', async () =>
 });
 
 test('clique: só o pino aperta a fenda ao empurrar o elo na direção dela', async () => {
-  for (const values of [{}, LARGE, { innerDiameter: 600, bendRadius: 300 }]) {
+  for (const values of [{}, LARGE, { innerDiameter: 600, bendRadius: 300 }, LEVELS]) {
     const { R, cad, shapes, design: d } = await parts(values);
     const link = shapes.link;
     // the next link, bent as far as its stop lets it toward the throat, pushed along
@@ -208,7 +230,9 @@ async function noCollisions(values) {
   // the hub and the wall the chain runs between (the user's parts)
   const hubSolid = R.makeCylinder(d.rHub, d.H, [0, 0, 0]);
   const wallSolid = R.makeCylinder(d.RWall + 5, d.H, [0, 0, 0]).cut(R.makeCylinder(d.RWall, d.H + 2, [0, 0, -1]));
-  for (const theta of [d.thetaMin, 0, d.thetaMax]) {
+  // the turret turns from 0° to thetaMax; the links reach a little past both ends
+  const slack = ((d.reachDeg - d.rotationDeg) / 2) * DEG;
+  for (const theta of [-slack, d.thetaMax / 2, d.thetaMax + slack]) {
     const pose = solvePose(d.geom, d.phiH0 + theta);
     assert(pose.ok, 'pose');
     const hubEnd = shapes.hubTerminal.clone().rotate(theta / DEG, [0, 0, 0], [0, 0, 1]);
@@ -239,15 +263,20 @@ test('cubo pequeno com raio grande, e cabeça chata: nada bate em todo o giro', 
   await noCollisions(SMALL);
 });
 
+test('separadores e 1 parafuso: nada bate em todo o giro', async () => {
+  await noCollisions(LEVELS);
+});
+
 /** Volume of the end that a probe (a solid where the hole should be empty) still hits. */
 function hits(R, shape, probe) {
   return overlap(R, shape, probe);
 }
 
 test('parafusos: furo passante e cabeça abaixo da face, nas duas pontas', async () => {
-  for (const values of [{}, { screwHead: 'flat' }, LARGE]) {
+  for (const values of [{}, { screwHead: 'flat' }, LARGE, LEVELS]) {
     const { R, cad, shapes, design: d } = await parts(values);
     const { seat } = d;
+    assert(d.layF.screws.length === seat.count && d.layH.screws.length === seat.count, `${JSON.stringify(values)}: ${seat.count} parafuso(s) por ponta`);
     const ends = [
       { name: 'ponta fixa', frame: fixedFrame(d), shape: shapes.fixedTerminal, c: [0, d.Ro], ang: (s) => -Math.PI / 2 - s / d.Ro, face: d.Ro - d.hw, far: d.RWall, lay: d.layF },
       { name: 'ponta do cubo', frame: hubFrame(d), shape: shapes.hubTerminal, c: [0, -d.Ri], ang: (s) => Math.PI / 2 - s / d.Ri, face: d.Ri + d.hw, far: d.rHub, lay: d.layH },
@@ -290,15 +319,24 @@ test('peças apoiadas na mesa para imprimir', async () => {
   near(max[2] - min[2], d.W, 1e-3, 'elo deitado');
 });
 
-test('STEP: cabeçalho certo e uma peça por elo no conjunto', async () => {
+test('STEP: cabeçalho certo, uma peça por elo no conjunto, nomes no idioma da página', async () => {
   const { R, shapes, design: d } = await parts();
   const text = (bytes) => new TextDecoder().decode(bytes);
   const link = text(await exportStep(R, d, shapes, 'link'));
   assert(link.startsWith('ISO-10303-21'), 'não é STEP');
   assert(/MANIFOLD_SOLID_BREP/.test(link), 'sem sólido');
-  const all = text(await exportStep(R, d, shapes, 'assembly'));
-  const solids = all.match(/MANIFOLD_SOLID_BREP/g)?.length ?? 0;
-  assert(solids === d.N + 2, `conjunto com ${solids} sólidos, esperado ${d.N + 2}`);
+  const before = getLang();
+  try {
+    for (const [lang, first, end] of [['pt', 'elo-001', 'ponta-cubo'], ['en', 'link-001', 'hub-end']]) {
+      setLang(lang);
+      const all = text(await exportStep(R, d, shapes, 'assembly'));
+      const solids = all.match(/MANIFOLD_SOLID_BREP/g)?.length ?? 0;
+      assert(solids === d.N + 2, `conjunto com ${solids} sólidos, esperado ${d.N + 2}`);
+      assert(all.includes(`'${first}'`) && all.includes(`'${end}'`), `${lang}: nomes das peças`);
+    }
+  } finally {
+    setLang(before);
+  }
 });
 
 test('teste do clique: 3 elos na mesa, sem encostar, cada um com seu aperto', async () => {

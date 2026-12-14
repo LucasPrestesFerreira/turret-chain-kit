@@ -75,7 +75,21 @@ export function section({ innerWidth: bi, innerHeight: hi, wallThickness: T }) {
   // the inner plates of a male end run forward as far as the tongue in front allows
   cs.xMale = cs.pBase - tongueR - tjc;
   cs.ok = tongueR - pinR >= 1 - 1e-9 && reliefR + reliefW <= Rf - ringMin + 1e-9;
+  // separators: horizontal plates splitting the inner height into levels
+  cs.sepT = Math.max(1, 0.6 * T);
   return cs;
+}
+
+/** Height of each level of the inner height with n separators. */
+export function levelHeight(cs, n) {
+  return (cs.hi - n * cs.sepT) / (n + 1);
+}
+
+/** Heights (z, bottom of each plate) of n separators, equally spaced in the inner height. */
+export function separatorLevels(cs, n) {
+  const z0 = 2 * cs.t + cs.c; // floor of the inner height (top of the male end's lower plate)
+  const level = levelHeight(cs, n);
+  return Array.from({ length: n }, (_, i) => z0 + (i + 1) * level + i * cs.sepT);
 }
 
 /** Largest bend per joint a link of pitch p may have (each side). */
@@ -155,15 +169,16 @@ export function screwFits(cs, key, head) {
  * the chain's path (radius pathR): the cable window and the block with the two
  * screws, whose heads sit on the face at radius faceR.
  */
-export function terminalLayout(cs, seat, pathR, faceR) {
+export function terminalLayout(cs, seat, pathR, faceR, count = 2) {
   const ratio = Math.max(1, pathR / faceR); // arcs on the face are shorter by this
   const m = Math.max(1.5, 0.25 * seat.D); // plastic around each head
   // past the round end (female) or the inner plates (male), with plastic between
   const w0 = Math.max(cs.Rf, cs.xMale) + Math.max(1.5, cs.T);
   const w1 = w0 + Math.max(6, cs.bi);
-  const b1 = w1 + (2 * seat.D + 3 * m) * ratio;
+  const b1 = w1 + (count * seat.D + (count + 1) * m) * ratio;
   const e = (seat.D / 2 + m) * ratio;
-  return { window: [w0, w1], block: [w1, b1], screws: [b1 - e, w1 + e], length: b1, margin: m };
+  const screws = count === 1 ? [0.5 * (w1 + b1)] : [b1 - e, w1 + e];
+  return { window: [w0, w1], block: [w1, b1], screws, length: b1, margin: m };
 }
 
 /**
@@ -186,10 +201,10 @@ function uReach(Rm, rho, r0, r1) {
  * a full turn, minus the end at its far side, the reach of the U and a clearance.
  * The run around the hub fills up first, which gives (Ri·Bwrap − bMin)(1/Ri + 1/Ro).
  */
-export function turnLimits(cs, seat, Di, KR) {
+export function turnLimits(cs, seat, Di, KR, count = 2) {
   const r = radii(cs, Di, KR);
-  const layF = terminalLayout(cs, seat, r.Ro, r.Ro - cs.hw);
-  const layH = terminalLayout(cs, seat, r.Ri, r.Ri + cs.hw);
+  const layF = terminalLayout(cs, seat, r.Ro, r.Ro - cs.hw, count);
+  const layH = terminalLayout(cs, seat, r.Ri, r.Ri + cs.hw, count);
   const clrAng = (3 * cs.cl) / r.Rm;
   const rho = r.RU + cs.hw;
   const reachF = uReach(r.Rm, rho, r.Ro - cs.hw, r.RWall);

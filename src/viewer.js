@@ -40,7 +40,6 @@ export class Viewer {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.domElement.setAttribute('aria-label', 'Prévia 3D. Arraste para girar, role para aproximar.');
     this.renderer.domElement.setAttribute('role', 'img');
     container.appendChild(this.renderer.domElement);
 
@@ -92,6 +91,11 @@ export class Viewer {
   }
 
   /** Screen space covered by overlays; the model is framed in the remaining area. */
+  /** Text read out for the canvas (the page sets it in its language). */
+  setLabel(text) {
+    this.renderer.domElement.setAttribute('aria-label', text);
+  }
+
   setInsets({ left = 0, bottom = 0 }) {
     this.insets = { left, bottom };
     this.resize();

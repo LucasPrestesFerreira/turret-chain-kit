@@ -16,10 +16,11 @@ export function near(actual, expected, tolerance, message = '') {
   }
 }
 
-export async function run(log) {
+/** Runs the tests whose name contains `only` (all of them if empty). */
+export async function run(log, only = '') {
   let passed = 0;
   const failures = [];
-  for (const t of tests) {
+  for (const t of tests.filter((x) => x.name.includes(only))) {
     // let the page draw the log between tests (some tests are long loops)
     await new Promise((resolve) => setTimeout(resolve, 0));
     try {

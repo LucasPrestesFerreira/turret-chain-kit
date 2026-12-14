@@ -1,9 +1,14 @@
 // Builds the settings panels from the field definitions in core/config.js. The range
 // of each value comes with the parameters (core/limits.js): sliders and number boxes
-// only offer what can be built, and a note says when a value had to be moved.
+// only offer what can be built, and a note says when a value had to be moved. Words
+// come from i18n.js, in the language of the page.
 
 import { GROUPS, SCREWS } from './core/config.js';
 import { fmt } from './core/format.js';
+import { t, hasText, getLang } from './i18n.js';
+
+const label = (key) => t(`field.${key}`);
+const help = (key) => (hasText(getLang(), `field.${key}.help`) ? t(`field.${key}.help`) : null);
 
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
@@ -52,7 +57,7 @@ export function numberControl({ id, label, min, max, step, value, unit, log = fa
     max,
     step,
     value,
-    'aria-label': `${label} (valor${unit ? ` em ${unit}` : ''})`,
+    'aria-label': t('ui.value', { label, unit }),
     onchange: (e) => onChange(Number(e.target.value), true),
   });
   const range = h('input', {
@@ -74,10 +79,11 @@ export function numberControl({ id, label, min, max, step, value, unit, log = fa
   return h('div', { class: 'range-row' }, range, h('div', { class: 'num-wrap' }, num, unit ? h('span', { class: 'unit' }, unit) : null));
 }
 
-const rangeText = (lim, unit, d = 1) => `De ${fmt(lim.min, d)} a ${fmt(lim.max, d)}${unit === '°' ? '°' : ` ${unit}`} com as outras medidas.`;
+const rangeText = (lim, unit, d = 1) => t('ui.range', { min: lim.min, max: lim.max, unit, d });
 
-function note(text) {
-  return text ? h('p', { class: 'note', role: 'status' }, text) : null;
+/** A note from limits.js ({ code, vars }) on why a value was moved. */
+function note(n) {
+  return n ? h('p', { class: 'note', role: 'status' }, t(`note.${n.code}`, n.vars)) : null;
 }
 
 function rangeField(field, params, onValue) {
@@ -86,10 +92,10 @@ function rangeField(field, params, onValue) {
   return h(
     'div',
     { class: 'field' },
-    h('div', { class: 'field-head' }, h('label', { for: id, id: `${id}-label` }, field.label)),
+    h('div', { class: 'field-head' }, h('label', { for: id, id: `${id}-label` }, label(field.key))),
     numberControl({
       id,
-      label: field.label,
+      label: label(field.key),
       min: lim.min,
       max: lim.max,
       step: field.step,
@@ -100,7 +106,7 @@ function rangeField(field, params, onValue) {
     }),
     h('p', { class: 'range-hint', id: `${id}-range` }, rangeText(lim, field.unit, field.step < 1 ? 1 : 0)),
     note(params.notes[field.key]),
-    field.help ? h('p', { class: 'help' }, field.help) : null,
+    help(field.key) ? h('p', { class: 'help' }, help(field.key)) : null,
   );
 }
 
@@ -111,7 +117,7 @@ function sizeField(field, params, onValue) {
     return h(
       'label',
       { class: 'size-box', for: `f-${part.key}` },
-      h('span', { class: 'size-label' }, part.label),
+      h('span', { class: 'size-label' }, label(part.key)),
       h('input', {
         type: 'number',
         class: 'num',
@@ -130,34 +136,40 @@ function sizeField(field, params, onValue) {
   return h(
     'div',
     { class: 'field' },
-    h('div', { class: 'field-head' }, h('span', { class: 'label', id: `f-${field.key}-label` }, field.label)),
+    h('div', { class: 'field-head' }, h('span', { class: 'label', id: `f-${field.key}-label` }, label(field.key))),
     h('div', { class: 'size-row', role: 'group', 'aria-labelledby': `f-${field.key}-label` }, box(height), h('span', { class: 'size-times', 'aria-hidden': 'true' }, '×'), box(width), h('span', { class: 'unit' }, field.unit)),
-    h('p', { class: 'range-hint' }, `Altura de ${fmt(lh.min)} a ${fmt(lh.max)} mm, largura de ${fmt(lw.min)} a ${fmt(lw.max)} mm.`),
+    h('p', { class: 'range-hint' }, t('ui.size', { hmin: lh.min, hmax: lh.max, wmin: lw.min, wmax: lw.max })),
     note(params.notes[height.key]),
     note(params.notes[width.key]),
-    field.help ? h('p', { class: 'help' }, field.help) : null,
+    help(field.key) ? h('p', { class: 'help' }, help(field.key)) : null,
   );
 }
 
+/** One of a few values; those limits.js marks as not ok are greyed out. */
 function optionsField(field, params, onValue) {
   const id = `f-${field.key}`;
   const value = params[field.key];
+  const lim = params.limits[field.key];
+  const ok = (v) => !lim?.options || lim.options.some((o) => o.value === v && o.ok);
+  const levels = field.key === 'separators' && value > 0 ? t('ui.levels', { n: value, h: lim.level }) : '';
   return h(
     'div',
     { class: 'field' },
-    h('div', { class: 'field-head' }, h('span', { class: 'label', id: `${id}-label` }, field.label)),
+    h('div', { class: 'field-head' }, h('span', { class: 'label', id: `${id}-label` }, label(field.key))),
     h(
       'div',
       { class: 'segmented', role: 'radiogroup', 'aria-labelledby': `${id}-label` },
-      field.options.map((o) =>
+      field.options.map((v) =>
         h(
           'button',
-          { type: 'button', role: 'radio', id: `${id}-${o.value}`, 'aria-checked': String(o.value === value), onclick: () => onValue(field.key, o.value, true) },
-          o.label,
+          { type: 'button', role: 'radio', id: `${id}-${v}`, 'aria-checked': String(v === value), disabled: !ok(v), onclick: () => onValue(field.key, v, true) },
+          t(`opt.${field.key}.${v}`),
         ),
       ),
     ),
-    field.help ? h('p', { class: 'help' }, field.help) : null,
+    levels ? h('p', { class: 'range-hint' }, levels) : null,
+    note(params.notes[field.key]),
+    help(field.key) ? h('p', { class: 'help' }, help(field.key)) : null,
   );
 }
 
@@ -165,21 +177,20 @@ function optionsField(field, params, onValue) {
 function screwField(field, params, onValue) {
   const id = `f-${field.key}`;
   const status = Object.fromEntries(params.limits.screw.options.map((o) => [o.key, o]));
-  const why = { thin: 'fino demais', thick: 'não cabe' };
   return h(
     'div',
     { class: 'field' },
-    h('div', { class: 'field-head' }, h('label', { for: id, id: `${id}-label` }, field.label)),
+    h('div', { class: 'field-head' }, h('label', { for: id, id: `${id}-label` }, label(field.key))),
     h(
       'select',
       { class: 'select', id, onchange: (e) => onValue(field.key, e.target.value, true) },
       SCREWS.map((s) => {
         const st = status[s.key];
-        return h('option', { value: s.key, selected: s.key === params.screw, disabled: !st.ok }, st.ok ? s.key : `${s.key} (${why[st.why]})`);
+        return h('option', { value: s.key, selected: s.key === params.screw, disabled: !st.ok }, st.ok ? s.key : `${s.key} (${t(`screw.${st.why}`)})`);
       }),
     ),
     note(params.notes.screw),
-    field.help ? h('p', { class: 'help' }, field.help) : null,
+    help(field.key) ? h('p', { class: 'help' }, help(field.key)) : null,
   );
 }
 
@@ -191,8 +202,8 @@ export function renderGroups(container, { params, onValue }) {
     h(
       'section',
       { class: 'panel group', 'data-group': group.id },
-      h('h2', {}, group.title),
-      group.help ? h('p', { class: 'help group-help' }, group.help) : null,
+      h('h2', {}, t(`group.${group.id}`)),
+      hasText(getLang(), `group.${group.id}.help`) ? h('p', { class: 'help group-help' }, t(`group.${group.id}.help`)) : null,
       group.fields.map((field) => FIELD_KINDS[field.kind](field, params, onValue)),
     ),
   );
