@@ -128,7 +128,9 @@ export function computeDesign(P) {
   // The lower arm, below the hole in print, runs from its root round to the throat.
   // If its slot ran far past straight down, the bottom of the arm would sag below
   // its root, in mid-air; on big links that is more than a layer, so the slot stops
-  // where the sag is at most 0.1 mm (small links keep the full 140°).
+  // where the sag would be at most 0.1 mm (small links keep the full 140°); past
+  // straight down the arm's bottom is kept level (snapCut, flatLow), so it does not
+  // sag at all.
   const sag = Math.acos(Math.max(-1, 1 - 0.1 / cs.reliefR));
   const slotLow = Math.min((140 * Math.PI) / 180, Math.PI / 2 + throatTilt + sag);
   if (xMale < cs.xJoggle + 0.3 * cs.cl || tongueR - cs.pinR < 1 - 1e-9) {

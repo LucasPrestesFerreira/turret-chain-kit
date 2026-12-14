@@ -176,8 +176,12 @@ export function snapCorners(d, px, tilt = 0) {
  * What the snap removes from a female plate at pin px: the round hole, the narrow
  * throat, the tapered entrance and the arc slot that frees the two arms. The whole
  * set is turned by `tilt` about the pin (see throatTilt in design.js).
+ * flatLow: the plate prints with +y up (the link). Where the slot runs past straight
+ * down, the bottom of the lower arm stays level with its lowest point instead of
+ * following the circle back up, so the arm never hangs below its root, at any layer
+ * height (it gains at most ~0.1 mm there, at the root: the click does not change).
  */
-export function snapCut(cad, d, px, tilt = 0, lowEnd = SLOT_END) {
+export function snapCut(cad, d, px, tilt = 0, lowEnd = SLOT_END, flatLow = false) {
   const at = (r, a) => [px + r * Math.cos(a), r * Math.sin(a)];
   const { upper, lower } = throatSides(d, px, tilt);
   let keyhole = cad.circle(d.holeR, px, 0).fuse(cad.poly([...lower, ...upper.slice().reverse()]));
@@ -191,12 +195,15 @@ export function snapCut(cad, d, px, tilt = 0, lowEnd = SLOT_END) {
   const fan = [[px, 0]];
   for (let i = 0; i <= 14; i++) fan.push(at(2 * r1, tilt - lowEnd + ((SLOT_END + lowEnd) * i) / 14));
   const rm = 0.5 * (r0 + r1);
-  const slot = cad
+  let slot = cad
     .circle(r1, px, 0)
     .cut(cad.circle(r0, px, 0))
     .intersect(cad.poly(fan))
     .fuse(cad.circle(d.reliefW / 2, ...at(rm, tilt + SLOT_END)))
     .fuse(cad.circle(d.reliefW / 2, ...at(rm, tilt - lowEnd)));
+  // behind straight down, the slot only below the arm's lowest point (y = −r0); the
+  // slot past straight down stays within ~40° of it, well below y = −r0/2
+  if (flatLow) slot = slot.cut(cad.rect(px - 2 * r1, -r0, px, -0.5 * r0));
   return keyhole.fuse(slot);
 }
 

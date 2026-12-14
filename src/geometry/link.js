@@ -93,7 +93,7 @@ export function buildLink(cad, d) {
     .intersect(cad.rect(xJoggle - d.js, -d.hw - 1, p + 1, d.hw + 1))
     .fuse(cad.circle(Rf, p, 0))
     .cut(cad.circle(Rf + d.gap, 0, 0))
-    .cut(snapCut(cad, d, p, d.throatTilt, d.slotLow));
+    .cut(snapCut(cad, d, p, d.throatTilt, d.slotLow, true));
   const walls = hex.intersect(wallStrips(cad, d, xJoggle, p + 1));
 
   const body = cad.union([
