@@ -118,9 +118,10 @@ export function buildHubTerminal(cad, d) {
   const plate = sector.cut(near(xJoggle - d.js)).cut(cad.circle(d.Rf + d.gap, 0, 0));
   const cavity = cad.sector(0, cy, Ri - hw + tw, Ri + hw - tw, ang(lay.block[0]), HALF_PI + 0.5);
   const walls = sector.cut(near(xJoggle)).cut(cavity);
+  const band = cad.annulus(rIn, rOut, 0, cy);
   const solid = cad.union([
-    ...maleEnd(cad, d, 0, d.xMale),
-    ...joggle(cad, d, 0),
+    ...maleEnd(cad, d, 0, d.xMale, band),
+    ...joggle(cad, d, 0, band),
     ...outerPlates(cad, d, plate),
     walls.prism(L.outerBottom[0], L.outerTop[1]),
   ]);

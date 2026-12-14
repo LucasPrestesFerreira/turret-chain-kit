@@ -44,6 +44,7 @@ function checkBuildable(P, label) {
   assert(Math.abs(d.throatTilt - full) < 1e-9, `${where}: fenda inclinada só ${(d.throatTilt / DEG).toFixed(1)}° de ${(full / DEG).toFixed(1)}°`);
   assert(d.insertAngle > 0 && d.insertAngle <= d.alphaL - 2 * DEG + 1e-9, `${where}: elo entra dobrado além do batente`);
   assert(Math.min(d.coverageL, d.coverageR) >= RULES.coverageMin - 1e-9, `${where}: laterais cobrem pouco`);
+  assert(d.xMale >= d.Rf + d.gap + 0.8 * d.cl - 1e-9, `${where}: vão entre a língua e a chapa de fora`);
   assert(d.RU <= P.innerDiameter / 2 + 1e-9, `${where}: U grande demais para o cubo`);
   assert(P.limits.rotationDeg.max >= 180, `${where}: não chega a meia volta`);
   return d;

@@ -118,7 +118,7 @@ mostra a faixa permitida de cada medida e avisa quando uma foi ajustada. Voltand
 cima, a de baixo volta ao valor que você tinha escolhido.
 
 Exemplo: cubo de 100 mm e corrente de 10 × 10 mm por dentro não aceitam raio de 10 mm; o mínimo
-é 26,5 mm. Com menos, cada junta dobraria mais de 30°: a curva em U ficaria com poucos elos, toda
+é 28 mm. Com menos, cada junta dobraria mais de 30°: a curva em U ficaria com poucos elos, toda
 quebrada, e as laterais de fora abririam a ponto de mostrar os fios.
 
 ## Regras que o gerador segue

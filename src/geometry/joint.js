@@ -234,11 +234,14 @@ function tongue(cad, d, px) {
  * xJoggle. Each pin has a 45° fillet-like cone at its root, inside the gap between
  * the plates, so it does not break off where it meets the plate.
  */
-export function maleEnd(cad, d, px, xEnd) {
+export function maleEnd(cad, d, px, xEnd, clip = null) {
   const L = levels(d);
   const { H } = d;
-  const outline = wedgeFront(cad, d, px, xEnd).fuse(tongue(cad, d, px));
-  const walls = wedgeFront(cad, d, px, px + d.xJoggle).intersect(wallStrips(cad, d, px - 1, px + d.xJoggle));
+  // a curved piece (the hub end) passes its own outline as clip: the straight plates
+  // must not stick out of its curved faces
+  const keep = (flat) => (clip ? flat.intersect(clip) : flat);
+  const outline = keep(wedgeFront(cad, d, px, xEnd).fuse(tongue(cad, d, px)));
+  const walls = keep(wedgeFront(cad, d, px, px + d.xJoggle).intersect(wallStrips(cad, d, px - 1, px + d.xJoggle)));
   const ch = d.c - 0.05; // root cone stays 0.05 mm clear of the other link's plate
   const zb = L.innerBottom[0];
   const zt = L.innerTop[1];
@@ -257,10 +260,11 @@ export function maleEnd(cad, d, px, xEnd) {
  * Step between the inner plates of the male end and the outer plates of the rest
  * (x from xJoggle − js to xMale), kept clear of the round end of the piece behind.
  */
-export function joggle(cad, d, px) {
+export function joggle(cad, d, px, clip = null) {
   const { t, c, H, hw } = d;
-  const outline = wedgeFront(cad, d, px, px + d.xMale)
+  const raw = wedgeFront(cad, d, px, px + d.xMale)
     .intersect(cad.rect(px + d.xJoggle - d.js, -hw, px + d.xMale, hw))
     .cut(cad.circle(d.Rf + d.gap, px, 0));
+  const outline = clip ? raw.intersect(clip) : raw;
   return [cad.prism(outline, t - 0.2, t + c + 0.2), cad.prism(outline, H - t - c - 0.2, H - t + 0.2)];
 }

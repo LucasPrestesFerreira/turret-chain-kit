@@ -112,7 +112,8 @@ export function computeDesign(P) {
 
   // Joint and click at this pitch (see geometry/joint.js).
   const tongueR = Math.min(cs.tongueR, 0.42 * p, p - cs.xJoggle - cs.jl - cs.tjc);
-  const xMale = Math.min(cs.xJoggle + cs.jl, p - tongueR - cs.tjc);
+  // the inner plates run forward as far as the tongue of the next link allows
+  const { xMale } = cs;
   // The link prints lying on its right side (y up). The whole keyhole and its arc
   // slot are turned up by throatTilt so the corner where the throat meets the hole
   // sits at the top of the hole: the lip above the throat then grows out of the arch

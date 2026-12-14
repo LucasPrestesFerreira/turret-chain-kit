@@ -65,8 +65,15 @@ export function section({ innerWidth: bi, innerHeight: hi, wallThickness: T }) {
   // behind the hole the arc slot reaches round to the back (140° past the turned
   // throat), where the plate is cut back to clear the round end of the link behind:
   // keep a ring of plastic between the two, which is also where the arms are rooted
-  cs.pJoint = Math.max(tongueR / 0.42, xJoggle + jl + tjc + tongueR, Rf + gap + reliefR + reliefW + ringMin);
+  // and the inner plates of the male end reach forward under the outer plates (cut
+  // back to clear the round end of the link behind) by 0.8 mm at least before the
+  // tongue of the link in front: the top and bottom stay closed, with no gap between
+  // the two levels
+  const overlap = 0.8 * cl;
+  cs.pJoint = Math.max(tongueR / 0.42, xJoggle + jl + tjc + tongueR, Rf + gap + reliefR + reliefW + ringMin, Rf + gap + overlap + tjc + tongueR);
   cs.pBase = Math.max(cs.pJoint, (W * Math.tan(STOP_MAX / 2)) / COVER);
+  // the inner plates of a male end run forward as far as the tongue in front allows
+  cs.xMale = cs.pBase - tongueR - tjc;
   cs.ok = tongueR - pinR >= 1 - 1e-9 && reliefR + reliefW <= Rf - ringMin + 1e-9;
   return cs;
 }
@@ -151,7 +158,8 @@ export function screwFits(cs, key, head) {
 export function terminalLayout(cs, seat, pathR, faceR) {
   const ratio = Math.max(1, pathR / faceR); // arcs on the face are shorter by this
   const m = Math.max(1.5, 0.25 * seat.D); // plastic around each head
-  const w0 = cs.Rf + Math.max(1.5, cs.T);
+  // past the round end (female) or the inner plates (male), with plastic between
+  const w0 = Math.max(cs.Rf, cs.xMale) + Math.max(1.5, cs.T);
   const w1 = w0 + Math.max(6, cs.bi);
   const b1 = w1 + (2 * seat.D + 3 * m) * ratio;
   const e = (seat.D / 2 + m) * ratio;

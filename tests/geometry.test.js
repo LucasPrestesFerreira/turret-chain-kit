@@ -82,6 +82,20 @@ test('peças do padrão: elo e duas pontas, um sólido válido cada', async () =
   }
 });
 
+test('elo: em cima e embaixo fechados entre a língua e a chapa de fora (sem meia-lua aberta)', async () => {
+  for (const values of [{}, SMALL, LARGE]) {
+    const { R, shapes, design: d } = await parts(values);
+    // just behind the edge where the outer plates are cut back for the link behind,
+    // across the middle: the inner plates must be there, top and bottom
+    const x = d.Rf + d.gap - 0.25;
+    const probe = (z0, z1) => R.makeBox([x - 0.1, -0.1, z0], [x + 0.1, 0.1, z1]);
+    const full = 0.2 * 0.2 * d.t;
+    const top = overlap(R, shapes.link, probe(d.H - 2 * d.t - d.c, d.H));
+    const bottom = overlap(R, shapes.link, probe(0, 2 * d.t + d.c));
+    assert(top > 0.9 * full && bottom > 0.9 * full, `${JSON.stringify(values)}: vão aberto (${top.toFixed(4)} / ${bottom.toFixed(4)} mm³)`);
+  }
+});
+
 /** Corners of the click (points in the plate) still sharp on the solid: a vertical edge right there. */
 function sharpCorners(R, shape, corners) {
   const sharp = new Set();
