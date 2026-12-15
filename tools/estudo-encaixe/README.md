@@ -109,8 +109,9 @@ Resultado da auditoria (corrente média):
 | ponta fixa | 0 | 0 |
 | ponta do cubo | 0 | 0 |
 
-A ponta fixa imprime em pé, sobre o bloco dos parafusos. A fenda dela fica quase na
-vertical, então ela não precisou mudar.
+Nesse estudo a ponta fixa imprimia em pé, sobre o bloco dos parafusos, com a fenda quase na
+vertical, então ela não precisou mudar. Hoje as pontas imprimem deitadas, como aparecem na
+prévia (com suporte embaixo do encaixe), e a fenda da ponta fixa é reta.
 
 Mecânica do mesmo clique, reto e girado:
 
@@ -149,7 +150,7 @@ cada peça sai como um sólido válido.
   arredondar ali diminui a força para soltar.
 
 Nas demais peças, o arredondamento nunca fica numa borda que vira "teto" na impressão. Ali
-entra chanfro de 45°, como na borda de cima das janelas das pontas, que imprimem em pé.
+entra chanfro de 45°.
 
 ## Como montar com a fenda inclinada
 
@@ -157,9 +158,8 @@ Dobre o elo novo para o lado da fenda, até o batente, e empurre o pino para den
 elo anterior, na direção da fenda. O pino entra pela fenda e dá o clique; no caminho, só ele
 encosta, mesmo quando a fenda é mais inclinada que o batente (os testes conferem esse caminho
 com batentes de 6° a 30°). Depois a junta gira livre entre os
-dois batentes. Na ponta fixa a fenda fica na vertical da impressão (a ponta imprime em pé),
-girada para o lado da parede: o primeiro elo entra dobrado para esse lado, antes de a ponta
-ser parafusada.
+dois batentes. Na ponta fixa a fenda é reta: o primeiro elo entra reto, antes de a ponta ser
+parafusada.
 
 ## Do pequeno ao industrial
 

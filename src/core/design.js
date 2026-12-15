@@ -98,7 +98,7 @@ export function computeDesign(P) {
   if (!(turn.Awrap > 0 && turn.Bwrap > 0 && turn.geomMax > 0)) issue('error', 'channel', 'Não sobra espaço para a corrente girar: aumente o diâmetro interno.');
   const arcMax = RULES.endArcMaxDeg * DEG + 1e-9;
   if (turn.layH.length / Ri > arcMax || turn.layF.length / Ro > arcMax) {
-    issue('error', 'end-arc', 'Diâmetro interno pequeno demais: a ponta do cubo daria quase a volta nele e não imprime em pé.');
+    issue('error', 'end-arc', 'Diâmetro interno pequeno demais: a ponta do cubo daria quase a volta nele.');
   }
 
   // The side walls stop short of each pin by the miter that makes the stop.
@@ -137,13 +137,11 @@ export function computeDesign(P) {
     issue('error', 'joint', 'Os elos ficariam curtos demais para o encaixe.');
   }
 
-  // The fixed end prints standing on its screw block; it curves along the wall, so
-  // "up" is turned right by the arc it spans. Its keyhole is turned the same way, to
-  // point straight up in print. The first link goes in bent right as far as its stop
-  // lets it and pushed along that throat, like the others.
-  const fixedArc = turn.layF.length / Ro;
-  const fixedTilt = -fixedArc;
-  const fixedInsert = -Math.min(fixedArc, alphaR - 2 * DEG);
+  // The ends print lying flat, as in the preview: their plates lie on the bed, so the
+  // keyhole of the fixed end needs no turn. Its throat points straight along the
+  // chain and the first link goes in straight, pushed along it.
+  const fixedTilt = 0;
+  const fixedInsert = 0;
   const fixedStopR = alphaR;
 
   const phiF = RULES.fixedExitDeg * DEG;

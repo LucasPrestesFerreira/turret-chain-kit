@@ -5,7 +5,7 @@ import { solvePose } from '../src/core/path.js';
 import { CAD, isValidShape, isVertical, edgePoints } from '../src/geometry/cad.js';
 import { snapRoundedCorners, buildLink } from '../src/geometry/link.js';
 import { resolveParams } from '../src/core/params.js';
-import { fixedFrame, hubFrame, printUpAngle } from '../src/geometry/terminals.js';
+import { fixedFrame, hubFrame } from '../src/geometry/terminals.js';
 import { generateParts, exportStep, printShape, clickTestItems, PART_ORDER } from '../src/geometry/build.js';
 import { setLang, getLang } from '../src/i18n.js';
 
@@ -161,12 +161,15 @@ test('elo: todos os arredondamentos saem, de batente pequeno (6°) a grande (30�
   }
 });
 
-test('impressão: elo e pontas não têm nada começando no ar (sem suporte)', async () => {
+test('impressão: nada começa no ar (elo deitado de lado, pontas deitadas como na prévia)', async () => {
   for (const [values, names] of [[{}, PART_ORDER], [SMALL, PART_ORDER], [{ screwHead: 'flat' }, ['fixedTerminal', 'hubTerminal']], [LARGE, ['link']], [LEVELS, PART_ORDER]]) {
     const { R, shapes, design: d } = await parts(values);
     for (const name of names) {
-      const found = islands(R, printShape(R, d, shapes, name), values === LARGE ? 0.3 : 0.2);
+      const shape = printShape(R, d, shapes, name);
+      const found = islands(R, shape, values === LARGE ? 0.3 : 0.2);
       assert(!found.length, `${JSON.stringify(values)} ${name}: ${found.length} ilhas (${found.slice(0, 4).join(', ')})`);
+      // the ends lie as in the preview: the turret axis up, as tall as the chain
+      if (name !== 'link') near(shape.boundingBox.bounds[1][2], d.H, 1e-6, `${name} deitada`);
     }
   }
 });
@@ -204,14 +207,13 @@ test('clique: só o pino aperta a fenda ao empurrar o elo na direção dela', as
   }
 });
 
-test('ponta fixa: a fenda fica em pé na impressão e o primeiro elo entra por ela', async () => {
+test('ponta fixa: a fenda é reta e o primeiro elo entra reto por ela, com clique', async () => {
   for (const values of [{}, SMALL]) {
     const { R, cad, shapes, design: d } = await parts(values);
     const f = fixedFrame(d);
     const term = cad.unplace(shapes.fixedTerminal, f.x, f.y, f.ang);
-    // the keyhole points the way the end stands up to print
-    near(d.fixedTilt, printUpAngle(d, 'fixed'), 1e-9, 'fenda para cima');
-    // the first link, bent toward the throat as far as its stop lets it, pushed in along it
+    assert(d.fixedTilt === 0 && d.fixedInsert === 0, 'fenda reta');
+    // the first link, straight, pushed in along the throat
     const a = d.fixedTilt;
     const b = d.fixedInsert;
     const pins = 2 * Math.PI * d.pinR * d.pinR * d.t;
@@ -298,6 +300,15 @@ test('parafusos: furo passante e cabeça abaixo da face, nas duas pontas', async
             ? [R.makeCylinder(seat.D / 2 - 0.05, seat.depth + 0.4, at(e.face - 0.5 * sgn), u)]
             : [0.25, 0.5, 0.75].map((f) => R.makeCylinder(seat.D / 2 - f * seat.depth - 0.1, 0.25 * seat.depth, at(e.face + sgn * (f - 0.25) * seat.depth), u));
         for (const probe of probes) assert(hits(R, own, probe) < TOL, `${JSON.stringify(values)} ${e.name}: cabeça não entra`);
+        // lying flat to print, the hole's 45° roof points up (its tip at r·√2), not sideways
+        const rc = seat.clearance / 2;
+        const along = (dz, side) => {
+          const p = at(e.face + sgn * (seat.depth + 0.5));
+          const tang = [-Math.sin(a) * side, Math.cos(a) * side, 0];
+          return R.makeCylinder(0.06, len - seat.depth - 1, [p[0] + tang[0], p[1] + tang[1], p[2] + dz], u);
+        };
+        assert(hits(R, own, along(1.2 * rc, 0)) < TOL, `${JSON.stringify(values)} ${e.name}: furo sem teto em ponta para cima`);
+        assert(hits(R, own, along(0, 1.2 * rc)) > 0.005, `${JSON.stringify(values)} ${e.name}: furo com ponta de lado`);
         // and there is plastic around it
         const ring = R.makeCylinder(seat.D / 2 + 0.6, 1, at(e.face + sgn * 0.2), u);
         assert(hits(R, own, ring) > 0.1, `${JSON.stringify(values)} ${e.name}: furo fora do bloco`);

@@ -3,7 +3,7 @@
 // - hub end: a male end at the last pin PN, curved around the hub.
 // Each is a short piece of closed channel that continues the chain path, with a
 // window that lets the cables out (through the wall / into the hub) and a solid
-// block at the far end for two radial screws. The screws go in from the channel
+// block at the far end for one or two radial screws. The screws go in from the channel
 // side, through the block, into the wall or the hub; the head sits in a counterbore
 // (cylindrical head) or in a 90° countersink (flat head), below the face.
 //
@@ -40,30 +40,29 @@ function alongRay(shape, a, q) {
 
 /**
  * Round hole of radius r and length len along local Z, with a 45° roof whose tip
- * points to local +X (tip 1) or −X (tip −1). The ends print standing up, so their
- * screw holes lie sideways; the roof keeps the top of each hole from sagging.
+ * points to local +Y: up, once alongRay has placed it. The ends print lying flat,
+ * as in the preview, so their screw holes lie sideways; the roof keeps the top of
+ * each hole from sagging.
  */
-function teardrop(cad, r, len, tip) {
+function teardrop(cad, r, len) {
   const k = r / Math.SQRT2;
-  const a = r * Math.SQRT2;
-  // counter-clockwise either way
-  const roof = tip > 0 ? [[0, 0], [k, -k], [a, 0], [k, k]] : [[0, 0], [-k, k], [-a, 0], [-k, -k]];
+  const roof = [[0, 0], [k, k], [0, r * Math.SQRT2], [-k, k]];
   return cad.circle(r).fuse(cad.poly(roof)).prism(0, len);
 }
 
 /**
  * One screw hole about centre c at angle a: the head goes on the face at radius
- * rFace (the channel side) and the screw runs through to the face at rFar. Seen
- * standing up to print, "up" is the counter-clockwise tangent (toward the pin).
+ * rFace (the channel side) and the screw runs through to the face at rFar.
  */
 function screwHole(cad, d, c, a, rFace, rFar) {
   const { seat } = d;
   const sgn = rFar > rFace ? 1 : -1;
   const dir = sgn > 0 ? a : a + Math.PI;
   const start = [c[0] + (rFace - sgn) * Math.cos(a), c[1] + (rFace - sgn) * Math.sin(a), d.H / 2];
-  const through = teardrop(cad, seat.clearance / 2, Math.abs(rFar - rFace) + 2, sgn);
-  // both seats start 1 mm out in the channel; the countersink is a 45° cone
-  const head = seat.head === 'flat' ? cad.cone(seat.D / 2 + 1, seat.clearance / 2, 0, seat.depth + 1) : teardrop(cad, seat.D / 2, seat.depth + 1, sgn);
+  const through = teardrop(cad, seat.clearance / 2, Math.abs(rFar - rFace) + 2);
+  // both seats start 1 mm out in the channel; the countersink is a 45° cone, which
+  // prints lying sideways as it is
+  const head = seat.head === 'flat' ? cad.cone(seat.D / 2 + 1, seat.clearance / 2, 0, seat.depth + 1) : teardrop(cad, seat.D / 2, seat.depth + 1);
   return [alongRay(through, dir, start), alongRay(head, dir, start)];
 }
 
@@ -85,8 +84,7 @@ export function buildFixedTerminal(cad, d) {
   // the sector runs 0.5 mm past the pin; the V of the miters is then cut out
   const body = cad.sector(0, cy, rIn, rOut, ang(lay.length), -HALF_PI + 0.5 / Ro).cut(frontOfPin(cad, miters, 0, 2 * hw, hw + 1));
 
-  // Standing on its screw block to print, the keyhole is turned to point straight
-  // up: both arms grow from their roots up to their tips, nothing starts in mid-air.
+  // the keyhole points straight along the chain (fixedTilt is 0, design.js)
   const plate = body.fuse(cad.circle(d.Rf, 0, 0)).cut(snapCut(cad, d, 0, d.fixedTilt));
   const cavity = cad.sector(0, cy, Ro - hw + tw, Ro + hw - tw, ang(lay.block[0]), -HALF_PI + 0.5);
   const walls = body.cut(cavity);
@@ -95,8 +93,7 @@ export function buildFixedTerminal(cad, d) {
   const win = cad.sector(0, cy, Ro, rOut + 2, ang(lay.window[1]), ang(lay.window[0])).prism(t, H - t);
   const holes = lay.screws.flatMap((s) => screwHole(cad, d, [0, cy], ang(s), rIn, rOut));
   const cut = roundSnapMouth(cad.subtract(solid, [win, ...holes]), d, 0, d.fixedTilt);
-  // printed standing on the screw block: the window side nearer the pin is on top
-  return roundWindow(cut, [0, cy], { top: ang(lay.window[0]), bottom: ang(lay.window[1]) }, Ro + hw - tw, rOut);
+  return roundWindow(cut, [0, cy], { near: ang(lay.window[0]), far: ang(lay.window[1]) }, Ro + hw - tw, rOut);
 }
 
 /**
@@ -130,17 +127,15 @@ export function buildHubTerminal(cad, d) {
   const holes = lay.screws.flatMap((s) => screwHole(cad, d, [0, cy], ang(s), rOut, rIn));
   // the front edge of the inner plates runs into the curved body here: only the tongue side
   const cut = roundCableSteps(cad.subtract(solid, [win, ...holes]), d, { front: false });
-  // printed standing on the screw block: the window side nearer the pin is on top
-  return roundWindow(cut, [0, cy], { top: ang(lay.window[0]), bottom: ang(lay.window[1]) }, Ri - hw + tw, rIn);
+  return roundWindow(cut, [0, cy], { near: ang(lay.window[0]), far: ang(lay.window[1]) }, Ri - hw + tw, rIn);
 }
 
 /**
  * Softens the upright edges of a cable window cut through a curved wall: the wires
  * turn around them on their way out. rCable is the radius of the wall face inside
  * the channel (bigger rounding), rFar the face on the other side.
- * sides: the window's two sides by angle about c, { top, bottom } as the part is
- * printed standing up: the side that is the window's ceiling in print gets a 45°
- * chamfer instead, which prints without support.
+ * sides: the window's two sides by angle about c, { near, far } (near: the side
+ * toward the pin). The near side gets a 45° chamfer, the far side a rounding.
  */
 export function roundWindow(shape, c, sides, rCable, rFar) {
   const wall = Math.abs(rCable - rFar);
@@ -148,7 +143,7 @@ export function roundWindow(shape, c, sides, rCable, rFar) {
   const rOther = Math.min(0.6, Math.max(0, wall - rNear - 0.2));
   // In an end the far side of the window is where the cavity ends at the screw
   // block, a three-face corner that does not take a rounding: only its outer edge.
-  const list = [[sides.top, 'chamfer', true], [sides.bottom, 'fillet', false]];
+  const list = [[sides.near, 'chamfer', true], [sides.far, 'fillet', false]];
   const at = (e, side, radius) => {
     if (!isVertical(e)) return false;
     const { m } = edgePoints(e);
@@ -165,28 +160,13 @@ export function roundWindow(shape, c, sides, rCable, rFar) {
   return out;
 }
 
-/** Outward normal of the screw block's end face, as an angle in the end's frame. */
-function endFaceAngle(d, kind) {
-  const a = kind === 'fixed' ? -HALF_PI - d.layF.length / d.Ro : HALF_PI - d.layH.length / d.Ri;
-  return Math.atan2(-Math.cos(a), Math.sin(a));
-}
-
-/** Which way is up, in the end's frame, when it prints standing on its screw block. */
-export function printUpAngle(d, kind) {
-  const a = endFaceAngle(d, kind) + Math.PI;
-  return Math.atan2(Math.sin(a), Math.cos(a)); // within ±180°
-}
-
 /**
- * End turned to print standing on the flat face of its screw block, so the plates
- * with the snap stand upright like the links do.
+ * End to print, in its own frame: lying flat on its bottom plate, as in the preview
+ * (the turret axis up), centred on the bed. The screw holes lie sideways with their
+ * roofs up; the click needs support underneath (the fixed end's top plate around the
+ * keyhole, the hub end's tongue).
  */
-export function terminalPrintPose(shape, d, kind) {
-  const nAng = endFaceAngle(d, kind);
-  const turned = shape
-    .clone()
-    .rotate((-nAng * 180) / Math.PI, [0, 0, 0], [0, 0, 1])
-    .rotate(90, [0, 0, 0], [0, 1, 0]);
-  const [min, max] = turned.boundingBox.bounds;
-  return turned.translate([-(min[0] + max[0]) / 2, -(min[1] + max[1]) / 2, -min[2]]);
+export function terminalPrintPose(shape) {
+  const [min, max] = shape.boundingBox.bounds;
+  return shape.clone().translate([-(min[0] + max[0]) / 2, -(min[1] + max[1]) / 2, -min[2]]);
 }

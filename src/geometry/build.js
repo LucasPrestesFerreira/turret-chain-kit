@@ -75,10 +75,10 @@ export function printShape(R, design, shapes, name) {
   if (name === 'link') return lift(linkPrintPose(shapes.link, design));
   if (name === 'fixedTerminal') {
     const ff = fixedFrame(design);
-    return terminalPrintPose(cad.unplace(shapes.fixedTerminal, ff.x, ff.y, ff.ang), design, 'fixed');
+    return terminalPrintPose(cad.unplace(shapes.fixedTerminal, ff.x, ff.y, ff.ang));
   }
   const hf = hubFrame(design);
-  return terminalPrintPose(cad.unplace(shapes.hubTerminal, hf.x, hf.y, hf.ang), design, 'hub');
+  return terminalPrintPose(cad.unplace(shapes.hubTerminal, hf.x, hf.y, hf.ang));
 }
 
 /** All N links side by side, in print orientation. */

@@ -90,7 +90,7 @@ function bendOk(cs, seat, Di, KR) {
   const stopMax = stopMaxFor(cs, r.p) + 1e-9;
   if (r.alphaL > stopMax || r.alphaR > stopMax) return false;
   const turn = turnLimits(cs, seat, Di, KR, seat.count);
-  // each end prints standing up: it may not curve too much around the hub or the wall
+  // each end may not wrap too far around the hub or along the wall
   const arcMax = RULES.endArcMaxDeg * DEG;
   if (turn.layH.length / turn.Ri > arcMax || turn.layF.length / turn.Ro > arcMax) return false;
   return turn.max >= TURN_FLOOR;

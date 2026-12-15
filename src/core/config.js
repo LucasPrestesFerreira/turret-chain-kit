@@ -90,7 +90,7 @@ export const RULES = {
   stopMaxDeg: 30, // largest bend per joint: a round U (7 links or more) with the sides closed
   coverageMin: 0.4, // part of each side the walls must cover with the chain straight
   maxLinks: 250, // above this the preview and the STEP files get too heavy
-  endArcMaxDeg: 75, // an end of the chain curving more than this does not print standing up
+  endArcMaxDeg: 75, // an end of the chain may not wrap more than this around the hub or along the wall
   levelMin: 3, // separators: each level of the inner height at least this tall (mm)
   fixedExitDeg: 180, // where the fixed end sits around the turret (−x)
   nozzle: 0.4,

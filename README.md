@@ -1,12 +1,24 @@
 # Turret Chain Kit
 
 <p align="center">
+  <a href="https://lucasprestesferreira.github.io/turret-chain-kit/"><img src="https://img.shields.io/badge/abrir-no%20navegador-f0a63a?style=flat-square" alt="Abrir no navegador"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-Apache%202.0-3aa0a8?style=flat-square" alt="Licença Apache 2.0"></a>
+  <img src="https://img.shields.io/badge/exporta-STEP-6b7280?style=flat-square" alt="Exporta STEP">
+  <img src="https://img.shields.io/badge/roda-100%25%20no%20navegador-6b7280?style=flat-square" alt="Roda 100% no navegador">
+  <img src="https://img.shields.io/badge/idioma-PT%20%C2%B7%20EN-6b7280?style=flat-square" alt="Português e inglês">
+</p>
+
+<p align="center">
   <a href="https://lucasprestesferreira.github.io/turret-chain-kit/">
     <img src="assets/botao-abrir.svg" alt="Abrir o gerador no navegador" width="640">
   </a>
 </p>
 
-<p align="center"><a href="https://lucasprestesferreira.github.io/turret-chain-kit/">https://lucasprestesferreira.github.io/turret-chain-kit/</a></p>
+<p align="center"><a href="https://lucasprestesferreira.github.io/turret-chain-kit/">https://lucasprestesferreira.github.io/turret-chain-kit/</a> · <a href="#english">English</a></p>
+
+<p align="center">
+  <a href="https://lucasprestesferreira.github.io/turret-chain-kit/"><img src="assets/tela.jpg" alt="O gerador: as medidas à esquerda, a corrente girando no canal à direita" width="900"></a>
+</p>
 
 Gerador de **corrente porta-cabos giratória** (*turret chain*) imprimível em 3D, de pequena a
 industrial: leva os cabos de uma base fixa até uma torre que gira nos dois sentidos, sem torcer
@@ -24,7 +36,10 @@ Tudo roda **no navegador de quem usa**: a geometria é calculada localmente com 
 estático e pode ser hospedado em qualquer lugar. A página está em **português e inglês** (botão
 PT/EN no alto); o `LEIA-ME.txt` do ZIP e os nomes dos arquivos seguem o idioma escolhido.
 
-> *English below: [English](#english).*
+**Nesta página:** [Como funciona](#como-funciona) · [Peças](#peças) ·
+[O encaixe com clique](#o-encaixe-com-clique) · [O que você ajusta](#o-que-você-ajusta) ·
+[Regras](#regras-que-o-gerador-segue) · [Impressão e montagem](#impressão-e-montagem) ·
+[Rodar localmente](#rodar-localmente) · [Estrutura](#estrutura) · [English](#english)
 
 ## Como funciona
 
@@ -55,6 +70,11 @@ da máquina); o site mostra os dois transparentes e diz as medidas.
 
 ## Peças
 
+<p align="center">
+  <img src="assets/elo.jpg" alt="Um elo de perto: atrás a língua com o pino impresso, na frente a boca com a fenda e os dois braços do clique" width="460">
+  <br><sub>Um elo, no botão "Ver um elo": atrás a língua com o pino impresso; na frente, a boca com a fenda e os braços do clique.</sub>
+</p>
+
 | Peça | O que é | Quantas |
 |---|---|---|
 | **Elo** | Tubo fechado (chapa em cima, chapa embaixo e duas laterais). Atrás tem a língua com um pino impresso para cima e outro para baixo; na frente, a boca redonda com uma fenda em forma de buraco de fechadura | N, todos iguais |
@@ -63,8 +83,9 @@ da máquina); o site mostra os dois transparentes e diz as medidas.
 
 Os parafusos entram **por dentro do canal**, atravessam o bloco da ponta e rosqueiam na sua
 parede ou no seu cubo. A cabeça fica abaixo da face: num rebaixo (cabeça cilíndrica, allen) ou
-num escareado de 90° (cabeça chata). Os furos são em gota (teto a 45°), porque as pontas
-imprimem em pé.
+num escareado de 90° (cabeça chata). Os furos são em gota, com o teto em ponta (45°) para
+cima, porque as pontas imprimem deitadas, como aparecem na prévia, e os furos ficam na
+horizontal.
 
 O ZIP traz o **teste do clique**, um STEP de cada peça já virada para a mesa, **todos os elos
 lado a lado** (até 100 elos), o **conjunto montado** (para colocar no seu CAD: Onshape, Fusion,
@@ -82,8 +103,8 @@ clique o pino gira folgado no furo e nada fica forçado.
 A fenda e o rasgo são **girados uns 30° a 40° para o lado que dobra mais**. Assim o elo,
 impresso deitado de lado, não tem nada começando no ar. Para montar, dobre o elo novo para esse
 lado até o batente e empurre o pino **na direção da fenda** (ela pode ser mais inclinada que o
-batente: no caminho, só o pino encosta). Na **ponta fixa**, que imprime em pé, a fenda é girada
-para ficar exatamente na vertical na impressão.
+batente: no caminho, só o pino encosta). Na **ponta fixa**, que imprime deitada, a fenda é reta
+(aponta ao longo da corrente) e o primeiro elo entra reto.
 
 Tudo no encaixe cresce com a corrente: o pino acompanha a largura interna, os braços e o rasgo
 acompanham o pino, e as folgas crescem devagar (peça grande encolhe e empena mais). Em elos
@@ -100,7 +121,7 @@ suave, normal e firme (1, 2 e 3 pontos em cima). Imprima ele primeiro e escolha 
 
 | Medida | O que é | O que limita |
 |---|---|---|
-| **Diâmetro interno** | Do cubo, a parte que gira com a torre (10 a 3000 mm) | Mínimo: o dobro do menor raio da corrente, a ponta do cubo não dá mais que 75° de volta nele (senão não imprime em pé) e as juntas não dobram mais que 30° em volta dele. Máximo: meia volta com no máximo 250 elos |
+| **Diâmetro interno** | Do cubo, a parte que gira com a torre (10 a 3000 mm) | Mínimo: o dobro do menor raio da corrente, a ponta do cubo não dá mais que 75° de volta nele e as juntas não dobram mais que 30° em volta dele. Máximo: meia volta com no máximo 250 elos |
 | **Raio de curvatura** | Do U, no meio da corrente | Mínimo: cada junta dobra no máximo 30° (a curva em U fica redonda, com 7 elos ou mais, e as laterais fechadas). Máximo: metade do diâmetro interno (senão a parede fica desproporcional ao cubo), e a torre ainda tem que girar meia volta |
 | **Quanto a torre gira** | De 0° até esse valor. Em 0° a corrente está enrolada no cubo; o slider "Torre" vai de 0° a esse valor. Os elos sempre alcançam um pouco mais (número inteiro de elos), e essa sobra fica como folga nas duas pontas do giro | O espaço do canal (das pontas e do U) e no máximo 250 elos |
 | **Tamanho interno** | Altura (no sentido do eixo da torre) × largura (de dentro para fora) | Largura de 6 a 150 mm (menos que 6 mm não cabe o pino); altura de um décimo a 4× a largura |
@@ -135,12 +156,15 @@ quebrada, e as laterais de fora abririam a ponto de mostrar os fios.
   ângulo da curva em U, o outro no ângulo do enrolamento no cubo, mais 4° de folga.
 - O círculo dos pinos no cubo é afastado o bastante para o meio de cada elo reto não raspar no
   cubo.
-- **Nenhuma peça precisa de suporte.**
+- **Os elos não precisam de suporte.**
   - **Os elos imprimem deitados de lado.** As chapas ficam em pé e o pino sai na horizontal,
     curto. A fenda e o rasgo giram para cima; o fundo da língua é cortado a 45° onde passaria
-    do chanfro do batente.
-  - **As pontas imprimem em pé**, sobre o bloco dos parafusos. Por isso não podem fazer mais
-    que 75° de curva, e a fenda da ponta fixa é girada para ficar na vertical.
+    do chanfro do batente; onde o rasgo de baixo passa do ponto mais baixo, o fundo do braço
+    segue reto, para não ficar pendurado.
+  - **As pontas imprimem deitadas, como aparecem na prévia.** Precisam de suporte só embaixo
+    do encaixe: na ponta fixa, sob a chapa de cima em volta da fenda; na ponta do cubo, sob a
+    língua. Os furos dos parafusos, na horizontal, têm o teto em ponta para cima e saem sem
+    suporte.
   - **Os testes fatiam essas peças** (pequena, padrão e grande) e falham se algo começar no ar.
 - **Arredondado só onde ajuda**: nas pontas dos braços e nas quinas da boca do clique, nos
   degraus por onde os fios passam e nas bordas das janelas. Ficam vivos de propósito as faces
@@ -159,13 +183,14 @@ quebrada, e as laterais de fora abririam a ponto de mostrar os fios.
    prefira o aperto suave). Elos com camada de 0,12 a 0,16 mm (elos grandes aceitam mais), 3
    perímetros, sem suporte. Empurre o pino de um elo na boca de cada um dos três e escolha no
    site o aperto que deu um clique nítido sem forçar e girou solto depois. Ligue a compensação
-   de "pé de elefante" do fatiador (0,1 a 0,15 mm) e deixe os suportes **desligados**.
+   de "pé de elefante" do fatiador (0,1 a 0,15 mm) e deixe os suportes **desligados** nos elos.
+   As pontas imprimem deitadas, como aparecem na prévia, com suporte só embaixo do encaixe.
 2. Faça no seu cubo e na sua parede os furos dos parafusos (veja o conjunto montado) e as
    aberturas para os fios, em frente às janelas das pontas.
 3. Passe os fios por dentro dos elos, como contas num colar, todos virados para o mesmo lado
    (com separadores, cada fio no seu andar).
-4. Comece pela ponta fixa, **antes de parafusá-la**: o primeiro elo entra dobrado para o lado
-   da parede, até o batente, empurrado na direção da fenda dela. Depois, cada elo novo entra
+4. Comece pela ponta fixa, **antes de parafusá-la**: a fenda dela é reta, então o primeiro elo
+   entra reto, empurrado na direção da fenda. Depois, cada elo novo entra
    **dobrado para o lado que dobra mais**, até o batente, com o pino empurrado na direção da
    fenda. Termine encaixando a ponta do cubo no último elo.
 5. Gire a torre até 0° (a corrente enrolada no cubo, como no conjunto montado) e parafuse as
@@ -210,6 +235,7 @@ a branch → main / root*.
 
 ```
 index.html, styles.css   página e estilo
+assets/                  ícone, botão "Abrir" e as imagens deste README
 src/main.js              estado, painéis, worker, animação do giro, downloads, idioma
 src/ui.js                painéis gerados a partir das definições de campo, com os limites
 src/i18n.js              todos os textos da página, em português e inglês
@@ -264,7 +290,9 @@ README in the ZIP and the file names follow the language you pick.
   by side and the assembly for your CAD, plus the shopping list and assembly steps.
 - **Links snap together** with a printed pin: no metal pins. Print the click test first and pick
   the tightness that clicked best on your printer.
-- **No part needs supports**, and the tests slice the parts to make sure nothing starts in mid-air.
+- **The links need no supports** (they print lying on their side). The two ends print lying as
+  in the preview, with support only under the joint; their screw holes have a pointed roof and
+  need none. The tests slice the parts to make sure nothing starts in mid-air.
 - **Every setting is limited by the others** (inner size → wall → separators → screw → inner
   diameter → bend radius → rotation), so a combination that cannot be built cannot be picked;
   a note says when a value was moved. The tests draw hundreds of combinations, including absurd

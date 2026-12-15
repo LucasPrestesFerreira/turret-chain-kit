@@ -243,9 +243,28 @@ input[type='range'] {
   text-decoration: line-through;
 }
 
-/* language switch, at the right of the top bar */
-.lang {
+/* link to the repository, then the language switch, at the right of the top bar */
+.repo {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.repo:hover,
+.repo:focus-visible {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.lang {
   display: flex;
   gap: 2px;
   padding: 2px;
@@ -284,6 +303,23 @@ input[type='range'] {
   color: var(--faint);
   font-size: 12px;
   padding: 4px 2px;
+}
+
+.credits a {
+  display: inline-block;
+  margin-top: 4px;
+  color: var(--muted);
+}
+
+.credits a:hover {
+  color: var(--text);
+}
+
+/* narrow phones: the GitHub mark without the word */
+@media (max-width: 360px) {
+  .repo span {
+    display: none;
+  }
 }
 
 /* ---------- stage ---------- */
